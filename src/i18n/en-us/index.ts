@@ -554,7 +554,7 @@ export default {
     recipientSource: 'Select recipient source',
     sourceList: 'I have a list',
     sourceBeaconHolders: 'Beacon NFT Holders',
-    addressesLabel: 'Addresses (comma separated)',
+    addressesLabel: 'Token Addresses (comma separated)',
     addressesPlaceholder: 'bitcoincash:qq..., bitcoincash:qp..., ...',
     loadCsv: 'Load from CSV file',
     beaconHoldersLoading: 'Loading beacon NFT holders...',
