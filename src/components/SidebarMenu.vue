@@ -5,16 +5,11 @@
         <span class="text-caption text-italic">{{ network }}</span>
       </q-chip>
     </div>
-    <q-tree :nodes="menu" node-key="href" no-connectors v-model:selected="selected">
+    <q-tree :nodes="menu" node-key="key" no-connectors default-expand-all v-model:selected="selected">
       <template v-slot:default-header="prop">
-        <div class="row items-center sidebar-link" :class="{ 'sidebar-selected': selected === prop.node.href }">
+        <div class="row items-center sidebar-link" :class="{ 'sidebar-selected': selected === prop.node.key }">
           <img v-if="prop.node.img" :src="prop.node.img" class="sidebar-logo q-mr-sm" alt="" />
-          <q-icon
-            v-else-if="prop.node.icon && (prop.node.label === 'Authguard Vaults' || prop.node.label === 'Authguard Keys')"
-            :name="prop.node.icon || 'share'" color="orange-9" size="28px" class="q-mr-sm" />
-          <q-icon v-else-if="prop.node.icon && prop.node.label === 'Admin'" :name="prop.node.icon || 'share'"
-            color="accent" size="28px" class="q-mr-sm" />
-          <q-icon v-else :name="prop.node.icon || 'share'" size="28px" class="q-mr-sm" />
+          <q-icon v-else :name="prop.node.icon || 'share'" :color="prop.node.iconColor" size="28px" class="q-mr-sm" />
           <div>
 
             {{ prop.node.label }}<q-icon v-if="prop.node.releaseTag === 'experimental'" name="science" color="yellow-8"
@@ -73,10 +68,24 @@ const hrefs = {
   authguards: '/authguard/authguards',
   authguardKeys: '/authguard/authkeys',
   requests: '/wizard-connect/requests',
+  airdropSelection: '/airdrop/select',
   airdropOptIn: '/airdrop/opt-in'
 }
 
 const selected = ref<string | null>(hrefs.dashboard)
+
+/**
+ * Disabled and "soon" state must reach nested entries too, not just the top level. Every node also
+ * gets a unique key: group headers have no `href`, and two of them sharing `undefined` would make
+ * QTree treat them as the same node (one expansion state, one meta entry).
+ */
+const withDisabled = (nodes: any[]): any[] =>
+  nodes.map((node) => ({
+    ...node,
+    key: node.key ?? node.href ?? node.label,
+    disabled: linksDisabled.value || Boolean(node.soon),
+    ...(node.children ? { children: withDisabled(node.children) } : {}),
+  }))
 
 const menu = computed<any[]>(() => {
   const tree = [
@@ -113,14 +122,48 @@ const menu = computed<any[]>(() => {
     },
 
     {
-      label: t('dashboard.authguards.menu'),
-      href: hrefs.authguards,
-      icon: 'mdi-safe-square-outline'
+      label: t('dashboard.authguards.menuGroup'),
+      key: 'authguard-group',
+      icon: 'mdi-shield-account-outline',
+      iconColor: 'orange-9',
+      // Expands on click; the children are the entries that navigate.
+      selectable: false,
+      children: [
+        {
+          label: t('dashboard.authguards.menu'),
+          href: hrefs.authguards,
+          icon: 'mdi-safe-square-outline',
+          iconColor: 'orange-9',
+        },
+        {
+          label: t('dashboard.authguards.keysMenu'),
+          href: hrefs.authguardKeys,
+          icon: 'key',
+          iconColor: 'orange-9',
+        },
+      ],
     },
+
     {
-      label: 'Authguard Keys',
-      href: hrefs.authguardKeys,
-      icon: 'key',
+      label: t('airdropSelectionPage.menuGroup'),
+      key: 'airdrop-group',
+      icon: 'mdi-parachute',
+      // Expands on click; the children are the entries that navigate.
+      selectable: false,
+      children: [
+        {
+          label: t('airdropSelectionPage.menuLabel'),
+          href: hrefs.airdropSelection,
+          icon: 'mdi-send',
+          soon: airdropBeaconSoon,
+        },
+        {
+          label: t('airdropBeaconOptInPage.pageTitle'),
+          href: hrefs.airdropOptIn,
+          img: '/images/airdrop-beacon-icon.png',
+          soon: airdropBeaconSoon,
+        },
+      ],
     },
     ...(settings.cauldron.enabled
       ? [{
@@ -130,12 +173,6 @@ const menu = computed<any[]>(() => {
         releaseTag: settings.cauldron.releaseTag,
       }]
       : []),
-    {
-      label: 'Opt-In to Airdrops',
-      href: hrefs.airdropOptIn,
-      img: '/images/airdrop-beacon-icon.png',
-      soon: airdropBeaconSoon,
-    },
     {
       label: 'Activities',
       href: hrefs.activities,
@@ -147,20 +184,30 @@ const menu = computed<any[]>(() => {
       img: WIZARDCONNECT_LOGO,
     },
 
-  ].map((node) => ({ ...node, disabled: linksDisabled.value || Boolean(node.soon) }))
+  ]
+
+  const mapped = withDisabled(tree)
 
   if (import.meta.env.VITE_CTS_ADMIN_ADDRESS && import.meta.env.VITE_CTS_ADMIN_ADDRESS === receiveAddress.value) {
-    tree.push({
+    mapped.push({
       label: 'Admin',
+      key: '/admin',
       href: '/admin',
       icon: 'mdi-security',
+      iconColor: 'accent',
       disabled: false
     })
   }
-  return tree
+  return mapped
 })
 
-const menuHrefs = computed(() => menu.value.map((node) => node.href))
+const flattenHrefs = (nodes: any[]): string[] =>
+  nodes.flatMap((node) => [
+    ...(node.href ? [node.href] : []),
+    ...(node.children ? flattenHrefs(node.children) : []),
+  ])
+
+const menuHrefs = computed(() => flattenHrefs(menu.value))
 
 watch(() => selected.value, (currentlySelected) => {
   // Navigate only on a real selection change. The route watcher below also updates `selected` when
