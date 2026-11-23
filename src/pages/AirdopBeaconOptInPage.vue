@@ -20,7 +20,7 @@
                             label="Category" autogrow></q-input>
                     </FormField>
                     <FormField>
-                        <label>Your Token Address</label>
+                        <label>Your Beacon (Token Address)</label>
                         <q-input :model-value="recipientAddress" outlined readonly>
                             <template #prepend>
                                 <q-btn v-if="recipientAddress" flat dense round size="sm" icon="qr_code_2"
