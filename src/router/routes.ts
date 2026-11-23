@@ -298,6 +298,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('pages/AirdopBeaconOptInPage.vue'),
       },
       {
+        name: 'airdrop-selection',
+        path: 'select',
+        component: () => import('pages/AirdropSelectionPage.vue'),
+      },
+      {
         name: 'airdrop-issue',
         path: 'issue',
         component: () => import('pages/AirdropPage.vue'),

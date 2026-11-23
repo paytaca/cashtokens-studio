@@ -533,6 +533,19 @@ export default {
     recipientBalance: 'BCH Balance',
     fundRecipientFirst: 'Please send BCH to this address first.'
   },
+  airdropSelectionPage: {
+    menuGroup: 'Airdrops',
+    menuLabel: 'Send Airdrop',
+    pageTitle: 'Select Token To Airdrop',
+    pageSubtitle: 'Pick the token reserves to airdrop from. Fungible and mixed authheads can send fungible amounts.',
+    searchPlaceholder: 'Search by symbol or category',
+    columnToken: 'Token',
+    columnFungibleReserves: 'Fungible Reserves',
+    sendAction: 'Send Airdrop',
+    emptyTitle: 'No tokens available to airdrop',
+    emptyDescription: 'Create a token or import an authhead with fungible reserves first.',
+    noSearchResults: 'No tokens match your search.'
+  },
   airdropIssuePage: {
     pageTitle: 'Airdrop',
     pageSubtitle: 'Send fungible tokens from your reserves to up to 50 recipients in a single transaction.',
@@ -561,7 +574,7 @@ export default {
     p2shRecipientWarning: '{count} P2SH recipient address detected. Make sure it can receive tokens. | {count} P2SH recipient addresses detected. Make sure they can receive tokens.',
     recipientLimitExceeded: 'Recipients exceed the {max} address limit.',
     send: 'Send Airdrop',
-    noActiveAuthhead: 'Select a token to airdrop from your managed tokens first.',
+    noActiveAuthhead: 'Select a token from the airdrop selection page first.',
     insufficientReserves: 'Amount exceeds the reserves available for {count} recipients',
     invalidAmount: 'Invalid amount',
     requiresWallet: 'Connect a wallet to issue an airdrop',
@@ -768,6 +781,8 @@ export default {
         'Authguard contracts created from your Authkeys, with the token reserves they lock.',
       noAuthguards: 'No Authguards created yet',
       menu: 'Authguard Vaults',
+      menuGroup: 'Authguard',
+      keysMenu: 'Authguard Keys',
       noSymbol: 'No symbol',
       readMore: 'More',
       showLess: 'Less',

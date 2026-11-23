@@ -552,7 +552,7 @@ watch(recipientSource, (source) => {
 watch(() => activeAuthhead.value, (value) => {
     if (!value) {
         $q.notify({ type: 'warning', message: t('airdropIssuePage.noActiveAuthhead') })
-        router.replace({ name: 'managed-tokens' })
+        router.replace({ name: 'airdrop-selection' })
     }
 }, { immediate: true })
 
