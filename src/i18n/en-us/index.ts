@@ -378,7 +378,7 @@ export default {
     },
     connect: {
       title: 'Connect Wallet',
-      subtitle: 'Connect Wallet via Wizard Connect',
+      subtitle: 'Connect an HD Wallet',
       action: 'Connect',
       connecting: 'Connecting Wallet...',
       reconnecting: 'Reconnecting Wallet...',
