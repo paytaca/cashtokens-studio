@@ -843,6 +843,110 @@ export default {
     },
     
   },
+  help: {
+    menuLabel: 'Help',
+    needHelp: 'Need help?',
+    home: 'Home',
+    nav: {
+      title: 'Help Topics',
+      introduction: 'Introduction',
+      connectingWallet: 'Connecting Wallet',
+      creatingToken: 'Creating Token',
+      tokenManagement: 'Token Management',
+      authguard: 'Authguard',
+      airdropTool: 'Airdrop Tool',
+    },
+    common: {
+      note: 'Note',
+      important: 'Important',
+      recommended: 'Recommended',
+    },
+    introduction: {
+      title: 'Introduction',
+      lead:
+        'CashTokens Studio helps you create and manage digital tokens on Bitcoin Cash, without ever taking control of your funds.',
+      whatTitle: 'What are CashTokens?',
+      whatBody: `<p>CashTokens are digital tokens that live on the Bitcoin Cash blockchain. There are two kinds:</p><ul><li><strong>Fungible tokens</strong> work like a currency, reward points, or a voucher. Every unit is interchangeable with another.</li><li><strong>Non-fungible tokens (NFTs)</strong> are unique items, such as artwork, tickets, memberships, or collectibles.</li></ul><p>Because they live on a public blockchain, anyone can verify them, and only the holder of the right wallet can move them. CashToken transactions are highly efficient, so network fees are usually a fraction of a cent.</p>`,
+      studioTitle: 'What can I do with CashTokens Studio?',
+      studioBody: `<p>With CashTokens Studio you can create a new token, keep track of the supply you have not issued yet, mint NFTs, send tokens to others, and publish a public profile for your token. Everything you create is recorded on the public Bitcoin Cash blockchain.</p><p>The app groups this work into four areas: creating a token, managing its reserves, protecting its identity with an Authguard, and distributing it with the airdrop tool.</p>`,
+      keysTitle: 'Your keys stay with you',
+      keysBody: `<p>Studio never holds your money or your private keys. It connects to a wallet that you already own, and that wallet asks you to approve every transaction before it is signed. If you disconnect, Studio can no longer act on your behalf.</p><p>There is no account to sign up for and no password to remember — your wallet is your account.</p>`,
+      nextTitle: 'Where to start',
+      nextBody: `<p>If this is your first visit, start with <strong>Connecting Wallet</strong>. Then read <strong>Creating Token</strong> to understand the one-time genesis step. The remaining topics cover day-to-day management, the Authguard, and the airdrop tool.</p>`,
+    },
+    connectingWallet: {
+      title: 'Connecting Wallet',
+      lead:
+        'Before you can create or manage tokens, Studio needs a connection to your wallet. The connection does not give Studio access to your funds — it lets you review and approve each action from inside your own wallet.',
+      whyTitle: 'Why do I need to connect a wallet?',
+      whyBody: `<p>Every change on Bitcoin Cash is a transaction, and every transaction must be signed with your private keys. Those keys live inside your wallet, never inside Studio. Connecting allows Studio to:</p><ul><li>ask your wallet to sign transactions you initiate;</li><li>read the addresses and token balances your wallet manages;</li><li>show you exactly what will happen before you confirm.</li></ul><p>Without a connection, Studio can show you the interface but cannot send anything to the network.</p>`,
+      whatTitle: 'What happens when I connect?',
+      whatBody: `<ol><li>You choose a connection method.</li><li>Your wallet shows a connection request and asks you to approve it.</li><li>Studio loads your addresses and token balances.</li><li>From then on, each create, send, or issue action opens an approval prompt in your wallet.</li></ol><p>You stay in control the whole time: nothing is signed until you approve it in your wallet.</p>`,
+      chooseTitle: 'Choose a connection method',
+      wizardTitle: 'WizardConnect',
+      wizardBody: `<p><strong>WizardConnect</strong> is built for HD wallets — wallets that manage many addresses from a single backup. You scan a QR code or open a link in your wallet, approve the connection, and the wallet keeps control of choosing addresses and signing.</p><p>Use WizardConnect when your wallet supports it. It handles multi-address wallets cleanly and keeps everything in one place.</p>`,
+      walletConnectTitle: 'WalletConnect',
+      walletConnectBody: `<p><strong>WalletConnect</strong> connects a single-address wallet. You scan or pick your wallet in the WalletConnect dialog and approve the session. It is a good fallback when your wallet supports WalletConnect but not WizardConnect, and it exposes one address to the app.</p><p>Because only one address is shared, tokens held on other addresses may not appear until you connect with a wallet that supports WizardConnect.</p>`,
+      differenceTitle: 'What is the difference?',
+      differenceBody: `<p>Both methods keep your private keys inside your wallet. The difference is how much of the wallet Studio can see and use:</p><ul><li><strong>WizardConnect</strong> — for HD wallets with many addresses. More capable, and the recommended choice when supported.</li><li><strong>WalletConnect</strong> — for a single-address wallet. Wider compatibility, but a narrower view of your balances.</li></ul><p>If you are unsure, try WizardConnect first and fall back to WalletConnect if your wallet does not offer it.</p>`,
+      disconnectTitle: 'Disconnecting',
+      disconnectBody: `<p>You can disconnect at any time from the wallet menu in the top bar. Studio forgets the connection and stops sending requests to your wallet. Your tokens and keys are untouched, and you can reconnect whenever you need to.</p>`,
+    },
+    creatingToken: {
+      title: 'Creating Token',
+      lead:
+        'Creating a token starts with a one-time genesis step: the birth of the token. After that, the token has a permanent identity on the blockchain that you can manage, share, and protect.',
+      chooseTitle: 'Choose a token type',
+      chooseBody: `<p>First decide what kind of token you need:</p><ul><li><strong>Fungible token</strong> — a divisible currency-style token with a symbol, decimals, and a total supply. Use it for points, vouchers, or a community currency.</li><li><strong>NFT collection</strong> — a set of unique, individually identifiable items. Use it for art, tickets, memberships, or collectibles.</li></ul><p>You can update metadata later, but the token's core identity is permanent, so take a moment to choose the right type.</p>`,
+      genesisTitle: 'What is Genesis?',
+      genesisBody: `<p><strong>Genesis is the birth of the token</strong> — the first transaction that brings it into existence. Studio picks one of your unspent coins (a UTXO) and uses its transaction ID as the token's permanent identifier, called the <strong>token category</strong>. Because that ID already exists on the blockchain, no two tokens can ever share the same category.</p><p>You approve the genesis transaction in your wallet. From that moment the token exists, and its identity output is held safely by the Authguard (see the Authguard topic).</p>`,
+      stepsTitle: 'What will I do?',
+      stepsBody: `<ol><li>Pick Fungible or NFT and fill in the details — name, symbol, supply, and decimals or collection type.</li><li>Studio prepares the genesis input and shows you what it will create.</li><li>Approve the transaction in your wallet.</li><li>Wait while your wallet syncs. The new token then appears under <strong>Managed Tokens</strong>.</li></ol>`,
+      nftTitle: 'NFT collections: Sequential or Parsable?',
+      nftBody: `<p>For NFTs you also choose how each item stores its information:</p><ul><li><strong>Sequential</strong> — each NFT is simply numbered (1, 2, 3…). This is the simplest and cheapest option, ideal for a plain series of collectibles.</li><li><strong>Parsable</strong> — each NFT can carry extra details such as a name, price, or seat number, plus a small set of instructions so wallets know how to display them.</li></ul><p>Choose Sequential if you only need numbered items; choose Parsable if each item must show extra information.</p>`,
+      note:
+        "A token's category is permanent. You cannot change it later, so keep the token identity safe and back up the wallet that controls it.",
+    },
+    tokenManagement: {
+      title: 'Token Management',
+      lead:
+        "Once a token exists, Studio lists it under Managed Tokens. There you can see what is in circulation, issue more from the reserves, and manage the token's identity.",
+      fungibleReservesTitle: 'Fungible Reserves',
+      fungibleReservesBody: `<p>When you create a fungible token you choose a total supply. The part you have not issued yet stays locked in the token's identity output, protected by the Authguard. These are your <strong>Fungible Reserves</strong> — the portion you have deliberately kept out of circulation.</p><p>Reserves let you release supply gradually instead of putting everything on the market at once.</p>`,
+      nftReservesTitle: 'NFT Reserves',
+      nftReservesBody: `<p>For an NFT collection, the reserve is the NFT held in the identity output that defines the collection. It proves the collection exists and authorises new items to be minted.</p><p>Keeping the reserve safe is what keeps the collection under your control. It only needs to leave the Authguard if you transfer ownership.</p>`,
+      issuanceTitle: 'Token Issuance',
+      issuanceBody: `<p>Issuing moves tokens from your reserves into circulation. Studio prepares a transaction that takes part of the reserve and sends it to the address you choose, and your wallet asks you to approve it. You can issue the whole reserve at once or spread it out over time.</p><p>The same flow lets you burn or transfer reserves when you need to reduce or reorganise supply.</p>`,
+      note:
+        'Only the holder of the Authkey can move reserves. If you are not sure what that means, read the Authguard topic next.',
+    },
+    authguard: {
+      title: 'Authguard',
+      lead:
+        "An Authguard is an on-chain vault that protects your token's identity. It is why your token cannot be spent by accident — and why you hold an Authkey.",
+      whatTitle: 'What is an Authguard?',
+      whatBody: `<p>When you create a token, the thing that makes it "your token" is a special output called the <strong>token identity</strong> (sometimes called the authhead). If that output were spent carelessly, the token could lose its identity and the remaining supply with it.</p><p>An Authguard is a small contract that holds the identity output and only releases it when the correct key is presented. You can think of it as a safe for the token's core.</p>`,
+      keyTitle: 'What is an Authkey?',
+      keyBody: `<p>The <strong>Authkey</strong> is an NFT that acts as the key to the Authguard. Whoever holds the Authkey can ask the vault to move the identity output — for example to issue tokens, update the token's profile, or hand control to someone else.</p><p>The Authkey is not the token itself. It is the permission slip for managing it, so treat it like the keys to a safe.</p>`,
+      whyTitle: 'Why do I need one?',
+      whyBody: `<p>The Authguard separates everyday use from control. Your spending wallet can hold and send tokens freely, while the identity and unissued supply stay locked behind the vault. Even if you make a mistake elsewhere, the token's identity stays intact.</p><p>It also makes ownership transferable: give the Authkey to a new holder and management moves with it, without recreating the token.</p>`,
+      warning:
+        'If you lose or transfer the Authkey, you lose the ability to manage the token. Keep it in a wallet you control, back it up, and never share it with anyone you do not intend to give control to.',
+    },
+    airdropTool: {
+      title: 'Airdrop Tool',
+      lead:
+        'The airdrop tool sends fungible tokens from your reserves to many recipients at once. It is built for deliberate, consent-based distribution rather than spraying tokens at random addresses.',
+      whatTitle: 'What it does',
+      whatBody: `<p>Choose a token with fungible reserves, then supply recipient addresses by pasting a list, loading a CSV file, or using the current Opt-In Beacon holders. Set the amount each address receives, review duplicates and the estimated cost, and Studio prepares the transaction — up to 50 recipients in a single airdrop.</p>`,
+      stepsTitle: 'How it works',
+      stepsBody: `<ol><li>Select the token you want to airdrop from.</li><li>Add recipients from a list, a CSV file, or the Opt-In Beacon holders.</li><li>Set the amount per address and review the summary and estimated cost.</li><li>Approve the transaction in your wallet.</li></ol>`,
+      optInTitle: 'The Opt-In Beacon',
+      optInBody: `<p>Blind "push" airdrops cannot be stopped on a public blockchain, but they can be avoided. The <strong>Opt-In Beacon</strong> lets people raise their hand with a clean, disposable address, so they only receive tokens they actually asked for.</p><p>Studio supports this claim-style distribution instead of normalising spam, and keeps your primary addresses out of public recipient lists.</p>`,
+      note:
+        'An airdrop is a network transaction and costs a fee. Check the estimated cost before you approve, and start with a small batch if you are testing.',
+    },
+  },
   contextMenu: {
     exploreToken: 'Explore Token'
   }

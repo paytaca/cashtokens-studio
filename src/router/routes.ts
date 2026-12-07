@@ -322,6 +322,50 @@ const routes: RouteRecordRaw[] = [
     ],
   },
 
+  {
+    path: '/help',
+    component: () => import('layouts/MainLayout.vue'),
+    children: [
+      {
+        path: '',
+        component: () => import('layouts/HelpLayout.vue'),
+        children: [
+          { path: '', redirect: { name: 'help-introduction' } },
+          {
+            name: 'help-introduction',
+            path: 'introduction',
+            component: () => import('pages/help/IntroductionPage.vue'),
+          },
+          {
+            name: 'help-connecting-wallet',
+            path: 'connecting-wallet',
+            component: () => import('pages/help/ConnectingWalletPage.vue'),
+          },
+          {
+            name: 'help-creating-token',
+            path: 'creating-token',
+            component: () => import('pages/help/CreatingTokenPage.vue'),
+          },
+          {
+            name: 'help-token-management',
+            path: 'token-management',
+            component: () => import('pages/help/TokenManagementPage.vue'),
+          },
+          {
+            name: 'help-authguard',
+            path: 'authguard',
+            component: () => import('pages/help/AuthguardPage.vue'),
+          },
+          {
+            name: 'help-airdrop-tool',
+            path: 'airdrop-tool',
+            component: () => import('pages/help/AirdropToolPage.vue'),
+          },
+        ],
+      },
+    ],
+  },
+
   // Always leave this as last one,
   // but you can also remove it
   {
