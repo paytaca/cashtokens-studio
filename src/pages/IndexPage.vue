@@ -1,5 +1,12 @@
 <template>
   <q-page class="index-page bg-dark text-white" :class="{ 'index-page-centered': walletIsReady }">
+    <!-- The app's sidebar (and its Help entry) only appears once a wallet is connected, so the
+         connect screen needs its own way into the documentation. -->
+    <q-btn v-if="!walletIsReady" round unelevated icon="help_outline" color="grey-9" text-color="grey-3"
+      class="index-help-btn" :to="{ name: 'help-introduction' }" :aria-label="t('help.needHelp')">
+      <q-tooltip>{{ t('help.needHelp') }}</q-tooltip>
+    </q-btn>
+
     <div class="index-container column items-center q-pa-md q-pa-sm-lg">
 
       <!-- Hero -->
@@ -71,6 +78,11 @@
 
           </q-card-section>
         </q-card>
+
+        <div v-if="!walletIsReady" class="text-center q-mt-md">
+          <q-btn flat dense no-caps color="grey-5" icon="help_outline" :label="t('help.needHelp')"
+            to="/help/introduction" />
+        </div>
       </div>
 
       <!-- Create token -->
@@ -230,6 +242,18 @@ const onQRUpdateShow = (val: boolean) => {
 .index-page {
   min-height: 100%;
   overflow-x: hidden;
+}
+
+/* Stays in the corner of the viewport where the app header would normally sit. */
+.index-help-btn {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 10;
+  background: rgba(13, 15, 19, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .bg-dark {
@@ -547,6 +571,11 @@ const onQRUpdateShow = (val: boolean) => {
 /* -------------------------------------------------------------------------- */
 
 @media (max-width: 599px) {
+  .index-help-btn {
+    top: 10px;
+    right: 12px;
+  }
+
   .index-container {
     padding-top: 12px;
     padding-bottom: 24px;
