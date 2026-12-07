@@ -69,7 +69,8 @@ const hrefs = {
   authguardKeys: '/authguard/authkeys',
   requests: '/wizard-connect/requests',
   airdropSelection: '/airdrop/select',
-  airdropOptIn: '/airdrop/opt-in'
+  airdropOptIn: '/airdrop/opt-in',
+  help: '/help/introduction'
 }
 
 const selected = ref<string | null>(hrefs.dashboard)
@@ -187,6 +188,16 @@ const menu = computed<any[]>(() => {
   ]
 
   const mapped = withDisabled(tree)
+
+  // Documentation stays reachable before a wallet is connected, so it is added outside the
+  // wallet-readiness guard that `withDisabled` applies to every other entry.
+  mapped.push({
+    label: t('help.menuLabel'),
+    key: '/help',
+    href: hrefs.help,
+    icon: 'help_outline',
+    disabled: false,
+  })
 
   if (import.meta.env.VITE_CTS_ADMIN_ADDRESS && import.meta.env.VITE_CTS_ADMIN_ADDRESS === receiveAddress.value) {
     mapped.push({
