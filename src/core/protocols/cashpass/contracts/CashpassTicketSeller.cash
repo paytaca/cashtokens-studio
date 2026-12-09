@@ -20,7 +20,7 @@ contract CashpassTicketSeller(
     bytes minterLockingBytecode,
     bytes cashierLockingBytecode
 ) {
-    function buy(sig buyerSig, pubkey buyerPubKey) {
+    function buy(bytes20 recipientPkh) {
         bytes ticketCommitment = tx.inputs[this.activeInputIndex].nftCommitment;
         int price = tx.inputs[this.activeInputIndex].tokenAmount;
 
@@ -31,12 +31,12 @@ contract CashpassTicketSeller(
         require(tx.outputs[0].tokenCategory.length == 0, "payment must be plain BCH");
         require(tx.outputs[0].value >= price, "underpaid");
 
-        require(tx.outputs[1].lockingBytecode == new LockingBytecodeP2PKH(hash160(buyerPubKey)), "ticket must go to the buyer");
+        require(tx.outputs[1].lockingBytecode == new LockingBytecodeP2PKH(recipientPkh), "ticket must go to the buyer");
         require(tx.outputs[1].tokenCategory == ticketCategory, "wrong ticket category");
         require(tx.outputs[1].nftCommitment == ticketCommitment, "ticket altered");
         require(tx.outputs[1].tokenAmount == price, "ticket amount altered");
 
-        require(checkSig(buyerSig, buyerPubKey), "buyer must sign");
+        // require(checkSig(buyerSig, buyerPubKey), "buyer must sign");
     }
 
     /**
