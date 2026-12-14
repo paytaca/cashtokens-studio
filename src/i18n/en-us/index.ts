@@ -275,6 +275,25 @@ export default {
     bytecodeInvalid: 'Bytecode must be a valid hex string (even number of hex characters)',
     tokenCategory: 'Token Category',
     authKeyNftCategory: 'AuthKey NFT Category',
+    successMessage:
+      '{symbol} created successfully. An accompanying NFT was sent to your address. That NFT serves as your token\'s authentication key. Make sure you don\'t lose it.',
+    activityMessage: 'Created {symbol} Token',
+  },
+  createTokenFlow: {
+    cancelled: 'Cancelled by user',
+    insufficientBalance: 'Insufficient BCH balance',
+    insufficientBalanceLong: 'Insufficient balance',
+    missingGenesisInput: 'Missing required genesis input',
+    missingAuthkey: 'Missing required authkey',
+    genesisCreated: 'Successfully created genesis input!',
+    genesisActivity: 'Created genesis input',
+    creatingRegistry: 'Creating Registry',
+    uploadingRegistry: 'Uploading Registry',
+    uploadRegistryFailed:
+      'Error saving registry to IPFS. Try refreshing the page. If the problem persists please contact the admin.',
+    uploadRegistryMissing: 'Error uploading registry to IPFS',
+    transactionError: 'Error creating transaction: {error}',
+    genericError: 'Error: {error}',
   },
   nftTransfer: {
     title: 'Transfer NFT',
