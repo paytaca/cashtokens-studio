@@ -1,4 +1,4 @@
-import { bigIntToVmNumber, binToHex } from "bitauth-libauth-v3"
+import { bigIntToVmNumber, binToHex, sha256, utf8ToBin } from "bitauth-libauth-v3"
 import { NftCategoryField, ParsableNftCollection } from "../../bcmr/bcmr-v2.schema"
 import { CreateBcmrOptions, createTokenRegistry } from "../../bcmr/registry-helpers"
 import { NftTypesMap } from "../../bcmr/bcmr-v2.schema-extra-types"
@@ -139,5 +139,8 @@ export function createEventTicketRegistryTemplate(options: CreateBcmrOptions & {
     collection.types = tiersToNftTypes(options.tiers)
     const cashtokensStudio = template.registry.extensions!.cashtokensStudio! as { [key: string]: string; }
     cashtokensStudio.t = templateId
+    // `createTokenRegistry` hashes the registry before the template fields are applied, so the
+    // content hash has to be recomputed from the finished document.
+    template.contentHash = binToHex(sha256.hash(utf8ToBin(JSON.stringify(template.registry))))
     return template
 }
