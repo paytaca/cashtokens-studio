@@ -174,6 +174,20 @@ const routes: RouteRecordRaw[] = [
       },
     ],
   },
+  // CashPass event tickets are on by default (see settings.ts); the paths disappear when disabled.
+  ...(settings.cashpass.enabled
+    ? [{
+        path: '/cashpass',
+        component: () => import('layouts/MainLayout.vue'),
+        children: [
+          {
+            name: 'cashpass-create-event',
+            path: 'create',
+            component: () => import('pages/cashpass/CreateEventPage.vue'),
+          },
+        ],
+      } as RouteRecordRaw]
+    : []),
   // Cauldron DeFi is a build-time opt-in: without the flag these paths fall through to the 404 route.
   ...(settings.cauldron.enabled
     ? [{

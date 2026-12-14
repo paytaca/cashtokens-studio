@@ -142,12 +142,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useQuasar } from 'quasar';
-import { useRouter } from 'vue-router';
+import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { WIZARDCONNECT_LOGO, WizardConnectQRDialog } from 'wizardconnect-vue';
 import { useWizardConnectWallet } from 'src/composables/useWizardConnectWallet';
 import { useWalletSigner } from 'src/composables/useWalletSigner';
 import { useWalletConnectWallet } from 'src/composables/useWalletConnectWallet';
+import { settings } from 'src/settings';
 
 const { t } = useI18n();
 const $q = useQuasar();
@@ -191,20 +192,29 @@ const featureCards = computed(() => [
     icon: 'payments',
     title: t('index.createFungible.title'),
     caption: t('index.createFungible.caption'),
-    query: { type: 'Fungible' },
+    to: { name: 'create-token', query: { type: 'Fungible' } } as RouteLocationRaw,
   },
   {
     name: 'nft',
     icon: 'art_track',
     title: t('index.createNft.title'),
     caption: t('index.createNft.caption'),
-    query: { type: 'NonFungible' },
+    to: { name: 'create-token', query: { type: 'NonFungible' } } as RouteLocationRaw,
   },
+  ...(settings.cashpass.enabled
+    ? [{
+      name: 'cashpass',
+      icon: 'confirmation_number',
+      title: t('index.createCashpass.title'),
+      caption: t('index.createCashpass.caption'),
+      to: { name: 'cashpass-create-event' } as RouteLocationRaw,
+    }]
+    : []),
 ]);
 
-const onFeatureCardClick = (card: { query: Record<string, string> }) => {
+const onFeatureCardClick = (card: { to: RouteLocationRaw }) => {
   if (!walletIsReady.value) return;
-  router.push({ name: 'create-token', query: card.query });
+  router.push(card.to);
 };
 
 const onConnect = () => {
@@ -504,6 +514,20 @@ const onQRUpdateShow = (val: boolean) => {
 
   box-shadow:
     0 8px 25px rgba(2, 119, 189, 0.1);
+}
+
+.graphic-cashpass {
+  color: #ffb74d;
+
+  background:
+    radial-gradient(circle at 30% 25%,
+      rgba(255, 183, 77, 0.3),
+      rgba(230, 81, 0, 0.08));
+
+  border: 1px solid rgba(255, 183, 77, 0.25);
+
+  box-shadow:
+    0 8px 25px rgba(230, 81, 0, 0.1);
 }
 
 /* -------------------------------------------------------------------------- */
