@@ -97,6 +97,10 @@ Resulting altstack, bottom first:
 - `parse.types`: one entry per tier, keyed by the tier's canonical VM number hex.
 - `extensions.cashtokensStudio.t`: the template id, `1`.
 
+The identity itself publishes the event start in `identities[authbase][timestamp].extensions.eventTime`
+(a decimal Unix timestamp string), so a client that only has the registry can show the event date
+without decoding a ticket. Use `withEventTime()` / `readEventTime()` for that extension.
+
 Default tiers are `TicketTierType.General = 1` and `TicketTierType.VIP = 2`; use `addTier()` to
 add more (types are unique and 1-byte). `tiersToNftTypes()` converts them to the `types` map.
 
