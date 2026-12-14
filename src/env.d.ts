@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_CAULDRON_ENABLED?: string;
   readonly VITE_CAULDRON_RELEASE_TAG?: string;
+  readonly VITE_CASHPASS_ENABLED?: string;
+  readonly VITE_CASHPASS_RELEASE_TAG?: string;
 }
 
 declare namespace NodeJS {

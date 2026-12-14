@@ -18,4 +18,12 @@ export const settings = {
         // Undefined means production: the feature ships without a pre-release badge.
         releaseTag: readReleaseTag(import.meta.env.VITE_CAULDRON_RELEASE_TAG),
     },
+    cashpass: {
+        // On by default so the event-ticket flow ships enabled; set
+        // VITE_CASHPASS_ENABLED=false at build time to hide it.
+        enabled: import.meta.env.VITE_CASHPASS_ENABLED === undefined
+            ? true
+            : isEnabled(import.meta.env.VITE_CASHPASS_ENABLED),
+        releaseTag: readReleaseTag(import.meta.env.VITE_CASHPASS_RELEASE_TAG),
+    },
 }
