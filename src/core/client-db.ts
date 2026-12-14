@@ -73,6 +73,10 @@ export type VenueMapRecord = {
   imageUri: string,
   seats: VenueSeat[],
   eventTime: number,
+  /** True when the seats are auto-numbered instead of hand-placed on the map. */
+  sequentialSeats?: boolean,
+  /** Seat capacity requested in sequential mode; mirrors `seats.length` when set. */
+  seatCount?: number,
   updatedAt: number,
 }
 
