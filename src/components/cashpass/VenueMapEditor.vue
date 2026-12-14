@@ -6,7 +6,7 @@
 
             <button v-for="seat in seats" :key="seat.id" type="button" class="venue-map-marker"
                 :style="{ left: `${seat.x * 100}%`, top: `${seat.y * 100}%` }" :aria-label="markerLabel(seat)"
-                :title="markerLabel(seat)" @click.stop="emit('edit', seat)">
+                :title="markerLabel(seat)" @click.stop="onMarkerClick(seat)">
                 {{ seat.seat }}
             </button>
         </div>
@@ -33,6 +33,11 @@ const canvasRef = ref<HTMLElement>()
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
 const markerLabel = (seat: VenueSeat) => seatToLocation(seat)
+
+const onMarkerClick = (seat: VenueSeat) => {
+    if (props.disabled) return
+    emit('edit', seat)
+}
 
 const onCanvasClick = (event: MouseEvent) => {
     if (props.disabled || !canvasRef.value) return

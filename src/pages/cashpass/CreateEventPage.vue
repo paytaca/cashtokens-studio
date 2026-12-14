@@ -190,6 +190,19 @@
                                     {{ t('cashpass.createEvent.venue.description') }}
                                 </div>
 
+                                <div class="bg-grey-9 rounded-borders q-pa-md q-mb-md">
+                                    <q-checkbox v-model="sequentialSeats" dense color="primary"
+                                        :label="t('cashpass.createEvent.venue.sequentialSeats')"
+                                        @update:model-value="onSequentialSeatsToggle" />
+                                    <div class="text-caption text-grey-5">
+                                        {{ t('cashpass.createEvent.venue.sequentialSeatsHint') }}
+                                    </div>
+                                    <q-input v-if="sequentialSeats" v-model.number="seatCount" type="number" :min="1"
+                                        outlined dark dense class="q-mt-sm"
+                                        :label="t('cashpass.createEvent.venue.seatCount')" lazy-rules
+                                        :rules="[(value: number) => (Number.isInteger(value) && value > 0) || t('cashpass.createEvent.venue.seatCountInvalid')]" />
+                                </div>
+
                                 <q-file ref="venueImageFileRef" v-model="venueImageFile" accept="image/*" class="hidden"
                                     @rejected="onImageRejected" />
 
@@ -207,10 +220,12 @@
 
                                 <div v-if="venueImageDisplayUri" class="q-mt-md">
                                     <div class="text-caption text-grey-5 q-mb-xs">
-                                        {{ t('cashpass.createEvent.venue.clickToAdd') }}
+                                        {{ sequentialSeats
+                                            ? t('cashpass.createEvent.venue.sequentialSeatsPlaced')
+                                            : t('cashpass.createEvent.venue.clickToAdd') }}
                                     </div>
                                     <VenueMapEditor :image-src="venueImageDisplayUri" :seats="seatMarkers"
-                                        @place="onPlaceSeat" @edit="onEditSeat" />
+                                        :disabled="sequentialSeats" @place="onPlaceSeat" @edit="onEditSeat" />
                                 </div>
                                 <div v-else class="bg-grey-9 rounded-borders q-pa-md text-center text-grey-5 q-mt-md">
                                     <q-icon name="map" size="32px" class="q-mb-xs" />
@@ -222,7 +237,7 @@
                                         {{ t('cashpass.createEvent.venue.seats') }}
                                     </div>
                                     <q-btn flat dense no-caps color="secondary" icon="add"
-                                        :disable="!venueImageUri || venueImageUploading"
+                                        :disable="!venueImageUri || venueImageUploading || sequentialSeats"
                                         :label="t('cashpass.createEvent.venue.addSeat')" @click="onPlaceSeat({ x: 0.5, y: 0.5 })" />
                                 </div>
 
@@ -240,7 +255,7 @@
                                             </q-item-label>
                                         </q-item-section>
                                         <q-item-section side>
-                                            <div class="row q-gutter-xs">
+                                            <div v-if="!sequentialSeats" class="row q-gutter-xs">
                                                 <q-btn flat dense round icon="edit" color="secondary"
                                                     @click="onEditSeat(seat)" />
                                                 <q-btn flat dense round icon="delete" color="negative"
@@ -319,10 +334,12 @@ import {
     createEventTicketRegistryTemplate,
     encodeEventHeaderCommitment,
     fields as cashpassFields,
+    generateSequentialSeats,
     seatToLocation,
     seatToSeatMode,
     tiers,
     validateVenueMap,
+    withEventTime,
     type VenueMap,
     type VenueSeat,
     type VenueSeatValidationError,
@@ -404,6 +421,35 @@ const venueImageUploading = ref(false)
 const venueImageUri = ref('')
 const venueImagePreview = ref('')
 const seatMarkers = ref<VenueSeat[]>([])
+const sequentialSeats = ref(false)
+const seatCount = ref(1)
+
+const sequentialSeatsValid = computed(() =>
+    !sequentialSeats.value || (Number.isInteger(seatCount.value) && seatCount.value > 0)
+)
+
+/** Replaces the markers with a numbered grid; positions spread over the venue image. */
+const applySequentialSeats = () => {
+    seatMarkers.value = generateSequentialSeats(seatCount.value)
+}
+
+const onSequentialSeatsToggle = (enabled: boolean | null) => {
+    if (enabled) {
+        if (!Number.isInteger(seatCount.value) || seatCount.value < 1) {
+            seatCount.value = Math.max(seatMarkers.value.length, 1)
+        }
+        applySequentialSeats()
+        return
+    }
+    // Leaving sequential mode drops the generated markers so hand placement starts clean.
+    seatMarkers.value = []
+}
+
+watch(seatCount, (count) => {
+    if (!sequentialSeats.value) return
+    if (!Number.isInteger(count) || count < 1) return
+    applySequentialSeats()
+})
 
 const venueImageDisplayUri = computed(() => {
     if (venueImagePreview.value) return venueImagePreview.value
@@ -426,6 +472,7 @@ const canSubmit = computed(() =>
     eventDetailsDone.value &&
     !venueImageUploading.value &&
     !submitting.value &&
+    sequentialSeatsValid.value &&
     (seatMarkers.value.length === 0 || Boolean(venueImageUri.value)) &&
     validateVenueMap(venueMap.value) === undefined
 )
@@ -468,6 +515,8 @@ const persistVenueMap = async () => {
         imageUri: venueImageUri.value,
         seats: JSON.parse(JSON.stringify(seatMarkers.value)) as VenueSeat[],
         eventTime: eventTimeSeconds.value ?? 0,
+        sequentialSeats: sequentialSeats.value,
+        seatCount: seatCount.value,
     })
 }
 
@@ -478,7 +527,7 @@ const scheduleVenueSave = () => {
 }
 
 const openSeatDialog = (position?: { x: number; y: number }, seat?: VenueSeat) => {
-    if (!venueImageUri.value) return
+    if (!venueImageUri.value || sequentialSeats.value) return
 
     $q.dialog({
         component: SeatMarkerDialog,
@@ -546,7 +595,7 @@ watch(venueImageFile, async (file) => {
     }
 })
 
-watch([venueImageUri, seatMarkers, eventTimeSeconds], scheduleVenueSave, { deep: true })
+watch([venueImageUri, seatMarkers, eventTimeSeconds, seatCount, sequentialSeats], scheduleVenueSave, { deep: true })
 
 watch(tokenCategory, async (category) => {
     if (!category || category === loadedAuthbase) return
@@ -561,6 +610,10 @@ watch(tokenCategory, async (category) => {
             venueImageFile.value = null
             venueImageUri.value = saved.imageUri
             seatMarkers.value = saved.seats.map((seat) => ({ ...seat }))
+            sequentialSeats.value = Boolean(saved.sequentialSeats)
+            seatCount.value = saved.seatCount && saved.seatCount > 0
+                ? saved.seatCount
+                : Math.max(saved.seats.length, 1)
             if (saved.eventTime) {
                 eventDateTime.value = toDateTimeLocal(saved.eventTime)
             }
@@ -573,7 +626,7 @@ watch(tokenCategory, async (category) => {
     }
 })
 
-const buildIdentitySnapshot = (): IdentitySnapshot => ({
+const buildIdentitySnapshot = (eventTime: number): IdentitySnapshot => withEventTime({
     name: eventName.value.trim(),
     description: eventDescription.value.trim(),
     token: {
@@ -588,7 +641,7 @@ const buildIdentitySnapshot = (): IdentitySnapshot => ({
         },
     },
     uris: {},
-})
+}, eventTime)
 
 const buildCashpassRegistry = (options: CreateBcmrOptions) =>
     createEventTicketRegistryTemplate({ ...options, tiers })
@@ -631,7 +684,7 @@ const onCreate = async () => {
     try {
         await persistVenueMap()
         await submitToken({
-            identitySnapshot: buildIdentitySnapshot(),
+            identitySnapshot: buildIdentitySnapshot(eventTime),
             tokenSpec: {
                 amount: 0n,
                 nft: {
