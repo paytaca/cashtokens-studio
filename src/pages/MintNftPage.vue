@@ -77,102 +77,145 @@
 
                     </FormField>
 
-                    <q-form v-if="isParsableNftCollection">
-                        <!-- TODO -->
-                        <FormField>
-                            <label>NFT Type (Hex)</label>
-                            <q-input v-model="customHex" placeholder="Enter bottom altstack hex" outlined dark
-                                :rules="[v => !v || /^[0-9a-fA-F]+$/.test(v) || 'Must be hex']" />
-                        </FormField>
-                    </q-form>
-                    <q-form v-else>
-                        <FormField>
-                            <label>Mint Option</label>
-                            <q-select v-model="mintStrategy" :options="strategyOptions" outlined dark label="I want to"
-                                stack-label emit-value map-options />
-                        </FormField>
-                        <FormField>
-                            <label>Number of NFTs to mint</label>
-                            <q-input v-model.number="mintQuantity" type="number" :min="1" outlined dark />
-                        </FormField>
-                        <FormField v-if="mintStrategy === MINT_NEXT_SEQUENCE">
-                            <label>Sequence #</label>
-                            <q-input v-if="mintQuantity === 1" :model-value="`#${mintRange.start}`" outlined dark
-                                disable>
-                                <template v-slot:hint>
-                                    <span class="text-grey-6">
-                                        {{ $t('label.sequenceNoHint') }}
-                                    </span>
-                                </template>
-                            </q-input>
-                            <q-input v-if="mintQuantity > 1" :model-value="`#${mintRange.start} - #${mintRange.end}`"
-                                outlined disable>
-                                <template v-slot:hint>
-                                    <span class="text-grey-6">
-                                        {{ $t('label.sequenceNoHint') }}
-                                    </span>
-                                </template>
-                            </q-input>
-
-                            <div class="text-caption text-grey-5 q-mt-xs flex items-center q-gutter-x-xs">
-                                <q-icon name="info" size="14px" color="info" />
-                                <span>
-                                    {{ t('mint.nextSequenceHint', { start: mintRange.start, end: mintRange.end }) }}
-                                </span>
-                            </div>
-                        </FormField>
-
-                        <template v-else-if="mintStrategy === MINT_A_SEQUENCE_NUMBER">
+                    <q-form>
+                        <template v-if="isParsableNftCollection">
                             <FormField>
-                                <label>Sequence #</label>
-                                <q-input v-model.number="customSequence" type="number"
-                                    placeholder="Enter sequence number" outlined dark>
-                                    <template v-slot:hint>
-                                        <q-icon name="warning" color="warning" class="q-mr-xs" size="14px" />
-                                        <span class="text-grey-6">{{ t('mint.uniquenessWarning') }}</span>
+                                <label>{{ t('mint.tier') }}</label>
+                                <q-select v-model="selectedTierKey" :options="tierOptions" outlined dark
+                                    emit-value map-options :label="t('mint.tier')">
+                                    <template v-slot:option="scope">
+                                        <q-item v-bind="scope.itemProps">
+                                            <q-item-section>
+                                                <q-item-label>{{ scope.opt.label }}</q-item-label>
+                                                <q-item-label v-if="scope.opt.description" caption class="text-grey-6">
+                                                    {{ scope.opt.description }}
+                                                </q-item-label>
+                                            </q-item-section>
+                                            <q-item-section side>
+                                                <span class="text-caption text-mono text-grey-5">0x{{ scope.opt.value }}</span>
+                                            </q-item-section>
+                                        </q-item>
+                                    </template>
+                                </q-select>
+                            </FormField>
+
+                            <div v-if="tierOptions.length === 0"
+                                class="text-caption text-negative q-mb-md flex items-center q-gutter-x-xs">
+                                <q-icon name="warning" size="14px" />
+                                <span>{{ t('mint.noTiers') }}</span>
+                            </div>
+
+                            <FormField>
+                                <label>{{ t('mint.eventTime') }}</label>
+                                <q-input v-if="eventTime !== undefined" :model-value="eventTimeLabel" outlined dark
+                                    disable>
+                                    <template v-slot:append>
+                                        <q-icon name="event" color="grey-6" />
                                     </template>
                                 </q-input>
-                                <div v-if="customSequence !== undefined && customSequence !== null"
-                                    class="text-caption text-grey-5 q-mt-xs flex items-center q-gutter-x-xs">
+                                <div v-else class="text-caption text-negative flex items-center q-gutter-x-xs">
+                                    <q-icon name="warning" size="14px" />
+                                    <span>{{ t('mint.eventTimeMissing') }}</span>
+                                </div>
+                            </FormField>
+
+                            <FormField>
+                                <label>{{ t('mint.numberOfNfts') }}</label>
+                                <q-input v-model.number="mintQuantity" type="number" :min="1" outlined dark />
+                            </FormField>
+                        </template>
+
+                        <template v-else>
+                            <FormField>
+                                <label>Mint Option</label>
+                                <q-select v-model="mintStrategy" :options="strategyOptions" outlined dark label="I want to"
+                                    stack-label emit-value map-options />
+                            </FormField>
+                            <FormField>
+                                <label>Number of NFTs to mint</label>
+                                <q-input v-model.number="mintQuantity" type="number" :min="1" outlined dark />
+                            </FormField>
+                            <FormField v-if="mintStrategy === MINT_NEXT_SEQUENCE">
+                                <label>Sequence #</label>
+                                <q-input v-if="mintQuantity === 1" :model-value="`#${mintRange.start}`" outlined dark
+                                    disable>
+                                    <template v-slot:hint>
+                                        <span class="text-grey-6">
+                                            {{ $t('label.sequenceNoHint') }}
+                                        </span>
+                                    </template>
+                                </q-input>
+                                <q-input v-if="mintQuantity > 1" :model-value="`#${mintRange.start} - #${mintRange.end}`"
+                                    outlined disable>
+                                    <template v-slot:hint>
+                                        <span class="text-grey-6">
+                                            {{ $t('label.sequenceNoHint') }}
+                                        </span>
+                                    </template>
+                                </q-input>
+
+                                <div class="text-caption text-grey-5 q-mt-xs flex items-center q-gutter-x-xs">
                                     <q-icon name="info" size="14px" color="info" />
                                     <span>
-                                        {{ t('mint.particularSequenceHint', {
-                                            quantity: mintQuantity, seq: customSequence
-                                        }) }}
+                                        {{ t('mint.nextSequenceHint', { start: mintRange.start, end: mintRange.end }) }}
                                     </span>
                                 </div>
                             </FormField>
 
-                        </template>
+                            <template v-else-if="mintStrategy === MINT_A_SEQUENCE_NUMBER">
+                                <FormField>
+                                    <label>Sequence #</label>
+                                    <q-input v-model.number="customSequence" type="number"
+                                        placeholder="Enter sequence number" outlined dark>
+                                        <template v-slot:hint>
+                                            <q-icon name="warning" color="warning" class="q-mr-xs" size="14px" />
+                                            <span class="text-grey-6">{{ t('mint.uniquenessWarning') }}</span>
+                                        </template>
+                                    </q-input>
+                                    <div v-if="customSequence !== undefined && customSequence !== null"
+                                        class="text-caption text-grey-5 q-mt-xs flex items-center q-gutter-x-xs">
+                                        <q-icon name="info" size="14px" color="info" />
+                                        <span>
+                                            {{ t('mint.particularSequenceHint', {
+                                                quantity: mintQuantity, seq: customSequence
+                                            }) }}
+                                        </span>
+                                    </div>
+                                </FormField>
 
-                        <template v-else-if="mintStrategy === MINT_ANOTHER_MINTER">
-                            <div class="text-caption text-grey-6 q-mb-sm flex items-center q-gutter-x-xs">
-                                <q-icon name="warning" color="warning" size="14px" />
-                                <span>{{ t('mint.mintingCapabilityHint') }}</span>
-                            </div>
+                            </template>
+
+                            <template v-else-if="mintStrategy === MINT_ANOTHER_MINTER">
+                                <div class="text-caption text-grey-6 q-mb-sm flex items-center q-gutter-x-xs">
+                                    <q-icon name="warning" color="warning" size="14px" />
+                                    <span>{{ t('mint.mintingCapabilityHint') }}</span>
+                                </div>
+                            </template>
+
+                            <FormField>
+                                <label>Capability</label>
+                                <q-input :model-value="resolvedCapability" outlined dark disable>
+                                    <template v-slot:append>
+                                        <q-icon name="edit_off" color="grey-6" />
+                                    </template>
+                                </q-input>
+                            </FormField>
                         </template>
 
                         <FormField>
-                            <label>Capability</label>
-                            <q-input :model-value="resolvedCapability" outlined dark disable>
+                            <label>{{ t('mint.recipient') }}</label>
+                            <q-input v-model="recipient" outlined dark :placeholder="t('mint.enterTokenAddress')"
+                                clearable>
                                 <template v-slot:append>
-                                    <q-icon name="edit_off" color="grey-6" />
-                                </template>
-                            </q-input>
-                        </FormField>
-
-                        <FormField>
-                            <label>Recipient</label>
-                            <q-input v-model="recipient" outlined dark placeholder="Enter token address" clearable>
-                                <template v-slot:append>
-                                    <q-btn v-if="!recipient" dense flat label="Self" color="warning"
+                                    <q-btn v-if="!recipient" dense flat :label="t('mint.self')" color="warning"
                                         @click="setSelfRecipient" />
                                 </template>
                             </q-input>
                         </FormField>
                         <div class="flex justify-end q-gutter-x-sm q-mt-lg">
-                            <q-btn label="Cancel" flat text-color="primary" @click="router.back()" />
-                            <q-btn color="primary" label="Mint" icon="mdi-pickaxe" :loading="minting" @click="mint" />
+                            <q-btn :label="t('mint.cancel')" flat text-color="primary" @click="router.back()" />
+                            <q-btn color="primary" :label="t('mint.mint')" icon="mdi-pickaxe" :loading="minting"
+                                :disable="!canMint" @click="mint" />
                         </div>
                     </q-form>
 
@@ -186,7 +229,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, triggerRef } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, triggerRef, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -197,12 +240,13 @@ import { storeToRefs } from 'pinia'
 import { ipfsToGatewayUrl } from 'src/core/ipfs'
 import CopyText from 'components/CopyText.vue'
 import { DecoratedUtxo, UtxoWithAuthKey, UtxoWithPath } from 'src/core/types'
-import { mintNextNftSequence, mintNftSequence, mintNftMinters, isBroadcastSuccess } from 'src/core/transaction'
+import { mintNextNftSequence, mintNftSequence, mintNftMinters, mintNfts, isBroadcastSuccess } from 'src/core/transaction'
 import { broadcast } from 'src/core/transaction/broadcast'
 import { decodeCashAddress, vmNumberToBigInt } from 'bitauth-libauth-v3'
 import { delay, hexToBin } from 'mainnet-js'
 import TransactionStatusDialog from 'src/components/dialogs/TransactionStatusDialog.vue'
-import { NftType, ParsableNftCollection, SequentialNftCollection } from 'src/core/bcmr/bcmr-v2.schema'
+import { NftType, ParsableNftCollection } from 'src/core/bcmr/bcmr-v2.schema'
+import { encodeTicketCommitment, readEventTime, SeatMode } from 'src/core/protocols/cashpass'
 import { type SignTransactionRequest } from '@wizardconnect/core'
 import FormField from 'components/FormField.vue'
 import { useAppStore } from 'src/stores/app'
@@ -212,6 +256,7 @@ import { waitForAuthheadVisible } from 'src/services/electrum'
 import { useCancelableLoadingDialog } from 'src/composables/useCancelableLoadingDialog'
 import { TASK_BROADCASTING, TASK_INPUTS_CHECK, TASK_PREPARE_TX, TASK_REFRESH_UTXOS, TASK_WAIT_FOR_SIG, TASK_WAITING_PROPAGATION, txTaskList, updateTxTaskLabel } from 'src/utils'
 import { mintNftMutables } from 'src/core/transaction/mint-nft-mutables'
+import { getRegistryWorker } from 'src/workers'
 const MINT_NEXT_SEQUENCE = 'Mint next sequence'
 const MINT_A_SEQUENCE_NUMBER = 'Mint a particular NFT type'
 const MINT_ANOTHER_MINTER = 'Mint another minter'
@@ -241,6 +286,68 @@ const isParsableNftCollection = computed(() =>
     (minter.value?.identitySnapshot?.token?.nfts?.parse as ParsableNftCollection)?.bytecode?.length >= 2
 )
 
+const parsableCollection = computed(() =>
+    minter.value?.identitySnapshot?.token?.nfts?.parse as ParsableNftCollection | undefined
+)
+
+/** Registry `parse.types` keyed by the tier's canonical VM number hex — the NFT type. */
+const registryTypes = ref<Record<string, NftType>>({})
+
+// The registry worker strips `parse.types` from the cached identity snapshot, so the tier
+// metadata is read back from the NFT type records (or the raw registry) on demand.
+const ticketTypes = computed<Record<string, NftType>>(() => {
+    const inline = parsableCollection.value?.types ?? {}
+    return Object.keys(inline).length > 0 ? inline : registryTypes.value
+})
+
+const loadTicketTypes = async () => {
+    const identifier = minter.value?.identitySnapshotIdentifier
+    if (!identifier) return
+
+    try {
+        const result = await getRegistryWorker().getNftTypes({
+            contentHash: identifier.contentHash,
+            authbase: identifier.identity.authbase,
+            timestamp: identifier.identity.timestamp,
+            offset: 0,
+            limit: 255,
+            order: 'asc',
+        })
+        if (!result) return
+        registryTypes.value = Object.fromEntries(result.items.map((record) => [record.type, record.nft]))
+    } catch (error) {
+        console.error(error)
+    }
+}
+
+const tierOptions = computed(() => Object.entries(ticketTypes.value).map(([key, type]) => ({
+    label: type.name || key,
+    value: key,
+    description: type.description ?? '',
+})))
+
+const selectedTier = computed(() => ticketTypes.value[selectedTierKey.value])
+
+/** Event time published by the issuer in the identity extensions (`extensions.eventTime`). */
+const eventTime = computed(() => readEventTime(minter.value?.identitySnapshot))
+
+const eventTimeLabel = computed(() => {
+    if (eventTime.value === undefined) return ''
+    return new Date(Number(eventTime.value) * 1000).toLocaleString()
+})
+
+/** Commitment for the ticket about to be minted: tier + event time, without an assigned seat. */
+const ticketCommitment = computed(() => {
+    if (!selectedTierKey.value || eventTime.value === undefined) return undefined
+
+    try {
+        const tier = Number(vmNumberToBigInt(hexToBin(selectedTierKey.value)))
+        return encodeTicketCommitment({ tier, eventTime: eventTime.value, seatMode: SeatMode.None })
+    } catch {
+        return undefined
+    }
+})
+
 const lastMintedCommitment = computed(() => {
     return minter.value?.token?.nft?.commitment
 })
@@ -269,9 +376,25 @@ const strategyOptions = computed(() => {
 const mintStrategy = ref(MINT_NEXT_SEQUENCE)
 const mintQuantity = ref(1)
 const customSequence = ref<number>()
-const customHex = ref('')
+const selectedTierKey = ref('')
 const recipient = ref('')
 const minting = ref(false)
+
+const canMint = computed(() => {
+    if (minting.value) return false
+    if (!isParsableNftCollection.value) return true
+    return Boolean(selectedTierKey.value) && ticketCommitment.value !== undefined && mintQuantity.value >= 1
+})
+
+// Preselect the first tier when the collection loads, and drop a stale selection if it disappears.
+watch(tierOptions, (options) => {
+    if (options.length === 0) {
+        selectedTierKey.value = ''
+        return
+    }
+    if (options.some((option) => option.value === selectedTierKey.value)) return
+    selectedTierKey.value = options[0]!.value
+}, { immediate: true })
 
 const nextSequence = computed(() => {
     if (!isSequentialNftCollection.value) return 0
@@ -346,6 +469,29 @@ const mintMutables = async (): Promise<SignTransactionRequest & { mintOutputs: T
         // Add individual commitments
     })
 }
+
+/**
+ * Mints CashPass tickets: the chosen tier and the event time published in the registry become
+ * the commitment, so the parse bytecode derives the NFT type from the tier byte.
+ */
+const mintParsableTicket = async (): Promise<SignTransactionRequest & { mintOutputs: TransactionOutput[] }> => {
+    const commitment = ticketCommitment.value
+    if (!commitment) throw new Error(t('mint.eventTimeMissing'))
+
+    const authkeyUtxo = minter.value?.authkey
+    if (!authkeyUtxo) throw new Error(t('mint.authkeyRequired'))
+
+    return mintNfts({
+        minterUtxo: minter.value!,
+        authkeyUtxo,
+        recipientAddress: recipient.value,
+        commitment,
+        capability: 'none',
+        mintQuantity: mintQuantity.value,
+        network: import.meta.env.VITE_BCH_NETWORK as any,
+        funderUtxos: (wallet.value?.utxos || []) as UtxoWithPath[],
+    })
+}
 const mint = async () => {
     startLoader(txTaskList, () => {
         $q.notify({ type: 'warning', message: 'Cancelled by user' })
@@ -364,40 +510,50 @@ const mint = async () => {
 
         let signRequest: SignTransactionRequest & { mintOutputs: TransactionOutput[] }
 
-        switch (mintStrategy.value) {
-            case MINT_NEXT_SEQUENCE:
-                signRequest = await mintNextSequence()
-                break
-            case MINT_A_SEQUENCE_NUMBER:
-                signRequest = await mintSequence()
-                break
-            case MINT_ANOTHER_MINTER:
-                signRequest = await mintMinter()
-                break
-            case MINT_MUTABLES:
-                signRequest = await mintMutables()
-                break
-            default:
-                throw new Error('Invalid mint strategy')
+        if (isParsableNftCollection.value) {
+            signRequest = await mintParsableTicket()
+        } else {
+            switch (mintStrategy.value) {
+                case MINT_NEXT_SEQUENCE:
+                    signRequest = await mintNextSequence()
+                    break
+                case MINT_A_SEQUENCE_NUMBER:
+                    signRequest = await mintSequence()
+                    break
+                case MINT_ANOTHER_MINTER:
+                    signRequest = await mintMinter()
+                    break
+                case MINT_MUTABLES:
+                    signRequest = await mintMutables()
+                    break
+                default:
+                    throw new Error('Invalid mint strategy')
+            }
         }
 
         const { mintOutputs, ...restOfSignRequest } = signRequest
 
-        const nftCollection: SequentialNftCollection = {
-            types: {}
-        }
+        // Parsable collections are keyed by NFT type (the tier), sequential ones by commitment.
+        const mintedTypes: { type: string, nft: NftType }[] = []
 
-        mintOutputs.forEach((output: TransactionOutput) => {
-            let nftName = `${minter.value?.identitySnapshot?.token?.symbol || 'Unnamed NFT'}`
-            if (output.token?.nft?.commitment) {
-                const sequenceNumber = vmNumberToBigInt(hexToBin(output.token.nft.commitment))
-                nftName = `${nftName} #${Number(sequenceNumber)}`
-            }
-            const nft: NftType = {
-                name: nftName,
-            }
-            nftCollection.types[output.token!.nft!.commitment] = nft
-        })
+        if (isParsableNftCollection.value) {
+            mintedTypes.push({
+                type: selectedTierKey.value,
+                nft: selectedTier.value ?? { name: selectedTierKey.value },
+            })
+        } else {
+            mintOutputs.forEach((output: TransactionOutput) => {
+                let nftName = `${minter.value?.identitySnapshot?.token?.symbol || 'Unnamed NFT'}`
+                if (output.token?.nft?.commitment) {
+                    const sequenceNumber = vmNumberToBigInt(hexToBin(output.token.nft.commitment))
+                    nftName = `${nftName} #${Number(sequenceNumber)}`
+                }
+                mintedTypes.push({
+                    type: output.token!.nft!.commitment,
+                    nft: { name: nftName },
+                })
+            })
+        }
 
         const category = minter.value!.token!.category
         const identitySnapshotRecord = await db.identitySnapshot
@@ -412,15 +568,18 @@ const mint = async () => {
         const { contentHash, authbase, timestamp } = identitySnapshotRecord
 
         const types: string[] = []
-        for (const [commitment, nft] of Object.entries(nftCollection.types)) {
-            types.push(commitment)
+        for (const { type, nft } of mintedTypes) {
+            types.push(type)
             await db.createNftRecord({
                 contentHash,
                 authbase,
                 timestamp,
                 category,
-                type: commitment,
-                nft
+                type,
+                nft,
+                // A parsable ticket reuses a type the registry already publishes, so it must not
+                // surface as an unpublished NFT; sequential mints stay pending until published.
+                status: isParsableNftCollection.value ? identitySnapshotRecord.status : undefined,
             })
         }
 
@@ -473,7 +632,7 @@ const mint = async () => {
         updateStep(TASK_WAITING_PROPAGATION, 'done')
 
         await db.saveActivity({
-            event: `Mint ${mintOutputs.length} ${activeMinter.value?.identitySnapshot?.token?.symbol || activeMinter.value!.token!.category} NFT ${mintOutputs.length > 1 ? 's' : ''}`,
+            event: `Mint ${mintQuantity.value} ${activeMinter.value?.identitySnapshot?.token?.symbol || activeMinter.value!.token!.category} NFT ${mintQuantity.value > 1 ? 's' : ''}`,
             txid: txid,
             status: 'success'
         })
@@ -549,6 +708,9 @@ onMounted(async () => {
     }
     if (wallet.value) {
         recipient.value = wallet.value.getTokenDepositAddress(0)
+    }
+    if (isParsableNftCollection.value) {
+        await loadTicketTypes()
     }
 })
 
