@@ -1,4 +1,4 @@
-import {  Network, placeholderP2PKHUnlocker, TransactionBuilder } from "cashscript"
+import {  Network, placeholderP2PKHUnlocker, TransactionBuilder, type Output as TransactionOutput } from "cashscript"
 import { UtxoWithPath } from "../types"
 import { createAuthguardContract } from "../authguard"
 import { DEFAULT_FEE_RATE_SATS_PER_KB, DEFAULT_TOKEN_VALUE, P2PKH_SATOSHI_CHANGE_OUTPUT_BYTESIZE, P2PKH_UNLOCKING_BYTECODE_BYTESIZE } from "../constants"
@@ -20,7 +20,7 @@ export type MintChildNftParams = {
     funderUtxos: UtxoWithPath[],
 }
 
-export function mintNfts(params: MintChildNftParams): SignTransactionRequest {
+export function mintNfts(params: MintChildNftParams): SignTransactionRequest & { mintOutputs: TransactionOutput[] } {
 
     if (!params.minterUtxo?.token) throw new Error(`Minting requires a token of the same category.`)
     if (params.authkeyUtxo?.token?.nft?.commitment !== '00') throw new Error(`Invalid AuthKey.`)
@@ -75,6 +75,8 @@ export function mintNfts(params: MintChildNftParams): SignTransactionRequest {
     
     transaction.addInput(funderInput, placeholderP2PKHUnlocker(funderInput.address))
 
+    const outputNfts: TransactionOutput[] = []
+
     const minterToken = { ...params.minterUtxo.token }
     if (params.newMinterCommitment !== undefined) {
         minterToken.nft!.capability! = 'minting'
@@ -94,7 +96,7 @@ export function mintNfts(params: MintChildNftParams): SignTransactionRequest {
     })
 
     for (let i = 0; i < params.mintQuantity; i++) {
-        transaction.addOutput({
+        const output = {
             to: params.recipientAddress,
             amount: DEFAULT_TOKEN_VALUE,
             token: {
@@ -105,7 +107,9 @@ export function mintNfts(params: MintChildNftParams): SignTransactionRequest {
                     commitment: params.commitment
                 }
             }
-        })
+        }
+        transaction.addOutput(output)
+        outputNfts.push(output)
     }
 
     let transactionHex = transaction.build()
@@ -198,6 +202,7 @@ export function mintNfts(params: MintChildNftParams): SignTransactionRequest {
         inputPaths: spentUtxos.map((utxo, inputIndex) => {
             if (!utxo.pathName) return []
             return [inputIndex, utxo.pathName, utxo.addressIndex]
-        }).filter(p => p.length === 3) as [number, string, number][]
-    } as SignTransactionRequest
+        }).filter(p => p.length === 3) as [number, string, number][],
+        mintOutputs: outputNfts
+    } as SignTransactionRequest & { mintOutputs: TransactionOutput[] }
 }
