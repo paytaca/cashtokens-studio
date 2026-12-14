@@ -2,6 +2,7 @@ import { Dexie, EntityTable } from 'dexie';
 import { Registry, IdentitySnapshot, NftType } from './bcmr/bcmr-v2.schema';
 import { UtxoTxid, UtxoVout, UtxoWithPath } from './types';
 import { CompactRegistry } from './bcmr/types';
+import type { VenueSeat } from './protocols/cashpass/venue-map';
 
 export type BumpArtifact = {
   contentHash: string,
@@ -63,6 +64,19 @@ export type UtxoRecord = UtxoWithPath & {
 }
 
 /**
+ * Local-only venue map for a CashPass event. The map is intentionally not published in the
+ * registry, so this row is the durable copy the app reads back when minting tickets later.
+ */
+export type VenueMapRecord = {
+  authbase: string,
+  category: string,
+  imageUri: string,
+  seats: VenueSeat[],
+  eventTime: number,
+  updatedAt: number,
+}
+
+/**
  * Last known authheads for a wallet, written after every successful `loadAuthheads` run so pages
  * can render rows instantly on the next boot. The payload is libauth-stringified (`stringify` /
  * `parseLibauthStringified`): it survives `bigint` and `Uint8Array` fields, and — unlike handing
@@ -97,6 +111,7 @@ class CashtokensStudioDB extends Dexie {
   utxo!: EntityTable<UtxoRecord, 'id'>
   activity!: EntityTable<ActivityRecord, 'id'>
   authheadSnapshot!: EntityTable<AuthheadSnapshotRecord, 'walletId'>
+  venueMap!: EntityTable<VenueMapRecord, 'authbase'>
 
   constructor(network: 'chipnet' | 'mainnet') {
     super(`CashtokensStudioDB${network}`);
@@ -117,6 +132,10 @@ class CashtokensStudioDB extends Dexie {
     this.version(3).stores({}).upgrade((transaction) =>
       transaction.table('authheadSnapshot').clear()
     )
+    // v4: local-only CashPass venue maps, one row per event authbase/category.
+    this.version(4).stores({
+      venueMap: '&authbase, category',
+    })
   }
 
   async saveUtxos(utxos: MaybeUtxoRecord[], walletId: string) {
@@ -161,6 +180,18 @@ class CashtokensStudioDB extends Dexie {
 
   async getAuthheadSnapshot(walletId: string): Promise<AuthheadSnapshotRecord | undefined> {
     return await this.authheadSnapshot.get(walletId)
+  }
+
+  async saveVenueMap(record: Omit<VenueMapRecord, 'updatedAt'>): Promise<void> {
+    await this.venueMap.put({ ...record, updatedAt: Date.now() })
+  }
+
+  async getVenueMap(authbase: string): Promise<VenueMapRecord | undefined> {
+    return await this.venueMap.get(authbase)
+  }
+
+  async deleteVenueMap(authbase: string): Promise<void> {
+    await this.venueMap.delete(authbase)
   }
 
   async saveAuthheadSnapshot(params: { walletId: string, payload: string }): Promise<void> {
