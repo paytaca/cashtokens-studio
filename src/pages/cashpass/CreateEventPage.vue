@@ -340,6 +340,7 @@ import {
     tiers,
     validateVenueMap,
     withEventTime,
+    withVenueSchematics,
     type VenueMap,
     type VenueSeat,
     type VenueSeatValidationError,
@@ -626,7 +627,7 @@ watch(tokenCategory, async (category) => {
     }
 })
 
-const buildIdentitySnapshot = (eventTime: number): IdentitySnapshot => withEventTime({
+const buildIdentitySnapshot = (eventTime: number): IdentitySnapshot => withVenueSchematics(withEventTime({
     name: eventName.value.trim(),
     description: eventDescription.value.trim(),
     token: {
@@ -641,7 +642,7 @@ const buildIdentitySnapshot = (eventTime: number): IdentitySnapshot => withEvent
         },
     },
     uris: {},
-}, eventTime)
+}, eventTime), venueImageUri.value)
 
 const buildCashpassRegistry = (options: CreateBcmrOptions) =>
     createEventTicketRegistryTemplate({ ...options, tiers })
