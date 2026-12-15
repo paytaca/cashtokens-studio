@@ -123,6 +123,27 @@
                                 <label>{{ t('mint.numberOfNfts') }}</label>
                                 <q-input v-model.number="mintQuantity" type="number" :min="1" outlined dark />
                             </FormField>
+
+                            <FormField v-if="venueSeats.length > 0">
+                                <label>{{ t('mint.seat') }}</label>
+                                <q-select v-model="selectedSeatId" :options="seatOptions" outlined dark clearable
+                                    emit-value map-options :placeholder="t('mint.generalAdmission')"
+                                    @update:model-value="value => selectedSeatId = String(value ?? '')" />
+                                <div class="text-caption text-grey-6 q-mt-xs flex items-center q-gutter-x-xs">
+                                    <q-icon name="info" size="14px" color="info" />
+                                    <span>{{ t('mint.seatHint') }}</span>
+                                </div>
+                                <div v-if="seatRangeInvalid" class="text-caption text-negative q-mt-xs flex items-center q-gutter-x-xs">
+                                    <q-icon name="warning" size="14px" />
+                                    <span>{{ t('mint.notEnoughSeats', { quantity: mintQuantity }) }}</span>
+                                </div>
+                            </FormField>
+
+                            <div v-if="venueImageUrl && venueSeats.length > 0" class="q-mt-md">
+                                <div class="text-caption text-grey-5 q-mb-xs">{{ t('mint.venueMap') }}</div>
+                                <VenueMapEditor :image-src="venueImageUrl" :seats="venueSeats" selectable
+                                    :selected-seat-id="selectedSeatId" @select="onSelectSeat" />
+                            </div>
                         </template>
 
                         <template v-else>
@@ -246,7 +267,8 @@ import { decodeCashAddress, vmNumberToBigInt } from 'bitauth-libauth-v3'
 import { delay, hexToBin } from 'mainnet-js'
 import TransactionStatusDialog from 'src/components/dialogs/TransactionStatusDialog.vue'
 import { NftType, ParsableNftCollection } from 'src/core/bcmr/bcmr-v2.schema'
-import { encodeTicketCommitment, readEventTime, SeatMode } from 'src/core/protocols/cashpass'
+import { encodeTicketCommitment, readEventTime, readVenueSchematics, seatToLocation, seatToSeatMode, SeatMode, type VenueMap, type VenueSeat } from 'src/core/protocols/cashpass'
+import VenueMapEditor from 'src/components/cashpass/VenueMapEditor.vue'
 import { type SignTransactionRequest } from '@wizardconnect/core'
 import FormField from 'components/FormField.vue'
 import { useAppStore } from 'src/stores/app'
@@ -336,17 +358,79 @@ const eventTimeLabel = computed(() => {
     return new Date(Number(eventTime.value) * 1000).toLocaleString()
 })
 
-/** Commitment for the ticket about to be minted: tier + event time, without an assigned seat. */
-const ticketCommitment = computed(() => {
-    if (!selectedTierKey.value || eventTime.value === undefined) return undefined
-
+/** Tier number decoded from its canonical VM number key, e.g. `01` → 1, `8000` → 128. */
+const tierNumber = computed(() => {
+    if (!selectedTierKey.value) return undefined
     try {
-        const tier = Number(vmNumberToBigInt(hexToBin(selectedTierKey.value)))
-        return encodeTicketCommitment({ tier, eventTime: eventTime.value, seatMode: SeatMode.None })
+        return Number(vmNumberToBigInt(hexToBin(selectedTierKey.value)))
     } catch {
         return undefined
     }
 })
+
+/** Commitment for a general-admission ticket: tier + event time, without an assigned seat. */
+const baseTicketCommitment = computed(() => {
+    if (tierNumber.value === undefined || eventTime.value === undefined) return undefined
+
+    try {
+        return encodeTicketCommitment({ tier: tierNumber.value, eventTime: eventTime.value, seatMode: SeatMode.None })
+    } catch {
+        return undefined
+    }
+})
+
+// Venue map saved by the issuer when the event was created (local copy of seats + schematics).
+const venueMap = ref<VenueMap>()
+const selectedSeatId = ref('')
+
+const venueSeats = computed(() => venueMap.value?.seats ?? [])
+
+const venueImageUri = computed(() =>
+    readVenueSchematics(minter.value?.identitySnapshot) ?? venueMap.value?.imageUri ?? ''
+)
+
+const venueImageUrl = computed(() => (venueImageUri.value ? ipfsToGatewayUrl(venueImageUri.value) : ''))
+
+const seatOptions = computed(() => venueSeats.value.map((seat) => ({
+    label: seatToLocation(seat),
+    value: seat.id,
+})))
+
+const selectedSeatIndex = computed(() =>
+    venueSeats.value.findIndex((seat) => seat.id === selectedSeatId.value)
+)
+
+/**
+ * One commitment per ticket when a seat is selected: the chosen seat plus the following seats in
+ * venue order, so a batch never reuses the same location.
+ */
+const seatCommitments = computed<string[] | undefined>(() => {
+    const start = selectedSeatIndex.value
+    if (start < 0 || tierNumber.value === undefined || eventTime.value === undefined) return undefined
+
+    const seats = venueSeats.value.slice(start, start + mintQuantity.value)
+    if (seats.length < mintQuantity.value) return undefined
+
+    try {
+        return seats.map((seat) => encodeTicketCommitment({
+            tier: tierNumber.value!,
+            eventTime: eventTime.value!,
+            seatMode: seatToSeatMode(seat),
+            seat: seatToLocation(seat),
+        }))
+    } catch {
+        return undefined
+    }
+})
+
+/** True when the issuer picked a seat but the venue has fewer seats left for the batch size. */
+const seatRangeInvalid = computed(() =>
+    Boolean(selectedSeatId.value) && seatCommitments.value === undefined
+)
+
+const onSelectSeat = (seat: VenueSeat) => {
+    selectedSeatId.value = seat.id
+}
 
 const lastMintedCommitment = computed(() => {
     return minter.value?.token?.nft?.commitment
@@ -383,7 +467,9 @@ const minting = ref(false)
 const canMint = computed(() => {
     if (minting.value) return false
     if (!isParsableNftCollection.value) return true
-    return Boolean(selectedTierKey.value) && ticketCommitment.value !== undefined && mintQuantity.value >= 1
+    if (!baseTicketCommitment.value || mintQuantity.value < 1) return false
+    if (selectedSeatId.value) return seatCommitments.value !== undefined
+    return true
 })
 
 // Preselect the first tier when the collection loads, and drop a stale selection if it disappears.
@@ -472,10 +558,11 @@ const mintMutables = async (): Promise<SignTransactionRequest & { mintOutputs: T
 
 /**
  * Mints CashPass tickets: the chosen tier and the event time published in the registry become
- * the commitment, so the parse bytecode derives the NFT type from the tier byte.
+ * the commitment, so the parse bytecode derives the NFT type from the tier byte. When the issuer
+ * picks a seat, each ticket carries its own venue location instead.
  */
 const mintParsableTicket = async (): Promise<SignTransactionRequest & { mintOutputs: TransactionOutput[] }> => {
-    const commitment = ticketCommitment.value
+    const commitment = baseTicketCommitment.value
     if (!commitment) throw new Error(t('mint.eventTimeMissing'))
 
     const authkeyUtxo = minter.value?.authkey
@@ -486,6 +573,7 @@ const mintParsableTicket = async (): Promise<SignTransactionRequest & { mintOutp
         authkeyUtxo,
         recipientAddress: recipient.value,
         commitment,
+        commitments: seatCommitments.value,
         capability: 'none',
         mintQuantity: mintQuantity.value,
         network: import.meta.env.VITE_BCH_NETWORK as any,
@@ -711,6 +799,7 @@ onMounted(async () => {
     }
     if (isParsableNftCollection.value) {
         await loadTicketTypes()
+        venueMap.value = await db.getVenueMap(minter.value!.token!.category)
     }
 })
 

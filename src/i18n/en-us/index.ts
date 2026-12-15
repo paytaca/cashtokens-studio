@@ -223,6 +223,12 @@ export default {
     eventTime: 'Event time',
     eventTimeMissing: 'This collection does not publish an event time, so a ticket cannot be minted.',
     authkeyRequired: 'An Authkey NFT is required to mint from this collection.',
+    seat: 'Seat',
+    generalAdmission: 'General admission (no seat)',
+    seatHint:
+      'Pick the seat for the first ticket; the rest take the following seats in venue order. Leave empty for general admission.',
+    notEnoughSeats: 'Not enough seats after the selected one for {quantity} ticket(s).',
+    venueMap: 'Venue map',
     nextSequenceNumber: 'Next sequence number',
     bottomAltStackHex: 'Bottom AltStack hex',
     capability: 'Capability',
