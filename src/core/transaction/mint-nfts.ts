@@ -13,6 +13,11 @@ export type MintChildNftParams = {
     authkeyUtxo?: UtxoWithPath,
     recipientAddress: string,
     commitment: string,
+    /**
+     * Optional per-output commitments, e.g. one venue seat per ticket. Index `i` overrides
+     * `commitment` for the `i`-th minted NFT.
+     */
+    commitments?: string[],
     capability: 'none' | 'mutable' | 'minting',
     mintQuantity: number,
     newMinterCommitment?: string,
@@ -104,7 +109,7 @@ export function mintNfts(params: MintChildNftParams): SignTransactionRequest & {
                 amount: 0n, // NFT only
                 nft: {
                     capability: params.capability,
-                    commitment: params.commitment
+                    commitment: params.commitments?.[i] ?? params.commitment
                 }
             }
         }
