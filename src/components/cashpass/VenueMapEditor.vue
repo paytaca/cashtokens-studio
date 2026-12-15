@@ -1,12 +1,15 @@
 <template>
     <div class="venue-map-editor">
-        <div ref="canvasRef" class="venue-map-canvas" :class="{ 'venue-map-canvas--disabled': disabled }"
+        <div ref="canvasRef" class="venue-map-canvas"
+            :class="{ 'venue-map-canvas--disabled': disabled, 'venue-map-canvas--selectable': selectable }"
             @click="onCanvasClick">
             <img :src="imageSrc" class="venue-map-image" alt="" draggable="false" />
 
             <button v-for="seat in seats" :key="seat.id" type="button" class="venue-map-marker"
+                :class="{ 'venue-map-marker--selected': seat.id === selectedSeatId }"
                 :style="{ left: `${seat.x * 100}%`, top: `${seat.y * 100}%` }" :aria-label="markerLabel(seat)"
-                :title="markerLabel(seat)" @click.stop="onMarkerClick(seat)">
+                :aria-pressed="selectable ? seat.id === selectedSeatId : undefined" :title="markerLabel(seat)"
+                @click.stop="onMarkerClick(seat)">
                 {{ seat.seat }}
             </button>
         </div>
@@ -21,11 +24,15 @@ const props = defineProps<{
     imageSrc: string
     seats: VenueSeat[]
     disabled?: boolean
+    /** Shows the map read-only and emits `select` instead of `edit` when a marker is clicked. */
+    selectable?: boolean
+    selectedSeatId?: string
 }>()
 
 const emit = defineEmits<{
     (event: 'place', position: { x: number; y: number }): void
     (event: 'edit', seat: VenueSeat): void
+    (event: 'select', seat: VenueSeat): void
 }>()
 
 const canvasRef = ref<HTMLElement>()
@@ -35,12 +42,16 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value))
 const markerLabel = (seat: VenueSeat) => seatToLocation(seat)
 
 const onMarkerClick = (seat: VenueSeat) => {
+    if (props.selectable) {
+        emit('select', seat)
+        return
+    }
     if (props.disabled) return
     emit('edit', seat)
 }
 
 const onCanvasClick = (event: MouseEvent) => {
-    if (props.disabled || !canvasRef.value) return
+    if (props.disabled || props.selectable || !canvasRef.value) return
 
     const rect = canvasRef.value.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return
@@ -69,6 +80,10 @@ const onCanvasClick = (event: MouseEvent) => {
 }
 
 .venue-map-canvas--disabled {
+    cursor: default;
+}
+
+.venue-map-canvas--selectable {
     cursor: default;
 }
 
@@ -102,5 +117,15 @@ const onCanvasClick = (event: MouseEvent) => {
     background: #fff;
     outline: 2px solid rgba(var(--q-primary), 0.8);
     outline-offset: 2px;
+}
+
+.venue-map-marker--selected,
+.venue-map-marker--selected:hover,
+.venue-map-marker--selected:focus-visible {
+    background: #fff;
+    color: #0d0f13;
+    outline: 3px solid #ffb74d;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(255, 183, 77, 0.35);
 }
 </style>
