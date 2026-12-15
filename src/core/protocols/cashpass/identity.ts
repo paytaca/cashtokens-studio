@@ -38,3 +38,35 @@ export function readEventTime(snapshot?: IdentitySnapshot): bigint | undefined {
     const value = BigInt(normalized)
     return value > 0n ? value : undefined
 }
+
+/**
+ * BCMR identity URI holding the venue schematics image (the map the issuer marks seats on).
+ *
+ * Published as `identities[authbase][timestamp].uris.eventVenueSchematics`, so anyone holding a
+ * ticket can render the venue map from the registry alone.
+ */
+export const EVENT_VENUE_SCHEMATICS_URI = 'eventVenueSchematics'
+
+/**
+ * Returns a copy of the snapshot publishing the venue schematics URI, or the snapshot unchanged
+ * when the issuer did not upload a venue map.
+ */
+export function withVenueSchematics(snapshot: IdentitySnapshot, venueUri?: string): IdentitySnapshot {
+    const normalized = venueUri?.trim()
+    if (!normalized) return snapshot
+
+    return {
+        ...snapshot,
+        uris: {
+            ...snapshot.uris,
+            [EVENT_VENUE_SCHEMATICS_URI]: normalized,
+        },
+    }
+}
+
+/** Reads the venue schematics URI from an identity snapshot, if the issuer published one. */
+export function readVenueSchematics(snapshot?: IdentitySnapshot): string | undefined {
+    const uri = snapshot?.uris?.[EVENT_VENUE_SCHEMATICS_URI]
+    const normalized = typeof uri === 'string' ? uri.trim() : ''
+    return normalized ? normalized : undefined
+}

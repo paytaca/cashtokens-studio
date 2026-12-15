@@ -101,6 +101,12 @@ The identity itself publishes the event start in `identities[authbase][timestamp
 (a decimal Unix timestamp string), so a client that only has the registry can show the event date
 without decoding a ticket. Use `withEventTime()` / `readEventTime()` for that extension.
 
+The venue schematics image, when the issuer uploads one, is published in
+`identities[authbase][timestamp].uris.eventVenueSchematics` as an `ipfs://` URI, so the map travels
+with the registry. Use `withVenueSchematics()` / `readVenueSchematics()` for it. Ticket minting
+reads that map back (seats live in the local venue-map record) so the issuer can assign a seat,
+which is encoded into the ticket's `seatMode` and `seat` fields.
+
 Default tiers are `TicketTierType.General = 1` and `TicketTierType.VIP = 2`; use `addTier()` to
 add more (types are unique and 1-byte). `tiersToNftTypes()` converts them to the `types` map.
 
