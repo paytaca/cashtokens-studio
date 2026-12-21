@@ -92,7 +92,7 @@
   resolved "https://registry.yarnpkg.com/@bitauth/libauth/-/libauth-3.1.0-next.2.tgz#121782b38774d9fba8226406db9b9af0c8d8e464"
   integrity sha512-XRtk9p8UHvtjSPS38rsfHXzaPHG5j9FpN4qHqqGLoAuZYy675PBiOy9zP6ah8lTnnIVaCFl2ekct8w0Hy1oefw==
 
-"@bitauth/libauth@^3.1.0-next.8":
+"@bitauth/libauth@^3.1.0-next.8", "@bitauth/libauth@npm:@bitauth/libauth@3.1.0-next.8":
   version "3.1.0-next.8"
   resolved "https://registry.yarnpkg.com/@bitauth/libauth/-/libauth-3.1.0-next.8.tgz#d130e5db6c3c8b24731c8d04c4091be07f48b0ee"
   integrity sha512-Pm+Ju+YP3JeBLLTiVrBnia2wwE4G17r4XqpvPRMcklElJTe8J6x3JgKRg1by0Xm3ZY6UFxACkEAoSA+x419/zA==
@@ -116,6 +116,13 @@
   version "0.12.2"
   resolved "https://registry.yarnpkg.com/@cashscript/utils/-/utils-0.12.2.tgz#e8b5d0fb99e27c2efb12b090e238ccd12bf10a5f"
   integrity sha512-KbFmN9wgIYRr+14tNDlwC9wNHvNv3RI1d2M6hHYFjia7IjaBs6E2NQWDzJJbZ/Bjsepy2qVAEko7VNBkyiCi7Q==
+  dependencies:
+    "@bitauth/libauth" "^3.1.0-next.8"
+
+"@cashscript/utils@^0.14.0":
+  version "0.14.0"
+  resolved "https://registry.yarnpkg.com/@cashscript/utils/-/utils-0.14.0.tgz#808c1b45052b564ab5d35745d3a58ee7424fd27e"
+  integrity sha512-gPCImBQAOyPu8ndHxvciiqBz5cjTneSWqzQdQoPOZH5zNQnAdzZ4bYykzgI7DOfCGum32DHFmusqm5GrAyiT4A==
   dependencies:
     "@bitauth/libauth" "^3.1.0-next.8"
 
@@ -3398,6 +3405,11 @@ ansi-styles@^6.1.0, ansi-styles@^6.2.1:
   resolved "https://registry.yarnpkg.com/ansi-styles/-/ansi-styles-6.2.3.tgz#c044d5dcc521a076413472597a1acb1f103c4041"
   integrity sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==
 
+antlr4@^4.13.2:
+  version "4.13.2"
+  resolved "https://registry.yarnpkg.com/antlr4/-/antlr4-4.13.2.tgz#0d084ad0e32620482a9c3a0e2470c02e72e4006d"
+  integrity sha512-QiVbZhyy4xAZ17UPEuG3YTOt8ZaoeOR1CvEAqrEsDBsOqINslaB147i9xqljZqoyf5S+EUlGStaj+t22LT9MOg==
+
 any-signal@^4.1.1, any-signal@^4.2.0:
   version "4.2.0"
   resolved "https://registry.yarnpkg.com/any-signal/-/any-signal-4.2.0.tgz#a0bdf89affa9aa6962fc2f933741bedb02b26d1e"
@@ -3875,6 +3887,17 @@ caniuse-lite@^1.0.30001799:
   resolved "https://registry.yarnpkg.com/caniuse-lite/-/caniuse-lite-1.0.30001800.tgz#b896c773e1c39400809415162bb5320371291b36"
   integrity sha512-MMHtuAz9Ys840zAY5F4k6fV5GaivZ9sPk+nz0mY+GYVzRBnYkN0mpqkSR92oWRQ19yQWo4HvBV/FnC16AJX8MA==
 
+cashc@0.14.0:
+  version "0.14.0"
+  resolved "https://registry.yarnpkg.com/cashc/-/cashc-0.14.0.tgz#da6edfdbdae0acbb8fcc69ceb1e1c47aa33de02e"
+  integrity sha512-+9uP2auBiLs3Vp0OxioiylRFX5gOrmVb7fQQNz3hLjV7hKuWjpKTBgARusdzQI1yZwVDDe8HqzovsAmxC8MYDw==
+  dependencies:
+    "@bitauth/libauth" "^3.1.0-next.8"
+    "@cashscript/utils" "^0.14.0"
+    antlr4 "^4.13.2"
+    commander "^14.0.0"
+    semver "^7.8.5"
+
 cashscript@^0.12.1:
   version "0.12.2"
   resolved "https://registry.yarnpkg.com/cashscript/-/cashscript-0.12.2.tgz#e54550f2c4decc7aecbb5baf448f91b1cb5a99c9"
@@ -4082,6 +4105,11 @@ commander@^10.0.0:
   version "10.0.1"
   resolved "https://registry.yarnpkg.com/commander/-/commander-10.0.1.tgz#881ee46b4f77d1c1dccc5823433aa39b022cbe06"
   integrity sha512-y4Mg2tXshplEbSGzx7amzPwKKOCGuoSRP/CjEdwwk0FOGlUbq6lKuoyDZTNZkmxHdJtp54hdfY/JUrdL7Xfdug==
+
+commander@^14.0.0:
+  version "14.0.3"
+  resolved "https://registry.yarnpkg.com/commander/-/commander-14.0.3.tgz#425d79b48f9af82fcd9e4fc1ea8af6c5ec07bbc2"
+  integrity sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==
 
 commander@^2.19.0, commander@^2.20.0:
   version "2.20.3"
@@ -8362,6 +8390,11 @@ semver@^7.3.5, semver@^7.3.6, semver@^7.3.7, semver@^7.5.3, semver@^7.6.3, semve
   version "7.8.5"
   resolved "https://registry.yarnpkg.com/semver/-/semver-7.8.5.tgz#39b646037dd50c14fb451e7e4cac58ed8b863f69"
   integrity sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==
+
+semver@^7.8.5:
+  version "7.8.6"
+  resolved "https://registry.yarnpkg.com/semver/-/semver-7.8.6.tgz#67c0cda133a3ceb6f70b803e67625bf969000424"
+  integrity sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==
 
 send@~0.19.0, send@~0.19.1:
   version "0.19.2"

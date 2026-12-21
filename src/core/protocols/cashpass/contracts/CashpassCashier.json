@@ -1,0 +1,42 @@
+{
+  "contractName": "CashpassCashier",
+  "constructorInputs": [
+    { "name": "ownerPkh", "type": "bytes20" },
+    { "name": "ownerLockingBytecode", "type": "bytes" },
+    { "name": "eventEndTime", "type": "int" }
+  ],
+  "abi": [
+    {
+      "name": "withdraw",
+      "inputs": [
+        { "name": "ownerSig", "type": "sig" },
+        { "name": "ownerPubKey", "type": "pubkey" }
+      ]
+    }
+  ],
+  "bytecode": "OP_4 OP_PICK OP_HASH160 OP_EQUALVERIFY OP_2SWAP OP_SWAP OP_CHECKSIGVERIFY OP_SWAP OP_CHECKLOCKTIMEVERIFY OP_DROP OP_TXOUTPUTCOUNT OP_1 OP_NUMEQUALVERIFY OP_0 OP_OUTPUTBYTECODE OP_EQUALVERIFY OP_0 OP_OUTPUTTOKENCATEGORY OP_SIZE OP_NIP OP_0 OP_NUMEQUAL",
+  "source": "pragma cashscript ^0.14.0;\n\n/**\n * CashPass cashier.\n *\n * Receives the payment of every ticket sale and holds it until the event is over.\n * A single withdrawal may sweep any number of cashier UTXOs: many inputs, one output.\n *\n * @param ownerPkh - Public key hash of the issuer\n * @param ownerLockingBytecode - Locking bytecode the issuer is paid at withdrawal\n * @param eventEndTime - Unix seconds at which the event ends\n */\ncontract CashpassCashier(bytes20 ownerPkh, bytes ownerLockingBytecode, int eventEndTime) {\n    function withdraw(sig ownerSig, pubkey ownerPubKey) {\n        require(hash160(ownerPubKey) == ownerPkh, \"not the owner\");\n        require(checkSig(ownerSig, ownerPubKey), \"bad owner signature\");\n        require(tx.time >= eventEndTime, \"event has not ended\");\n        require(tx.outputs.length == 1, \"withdrawal must be a single output\");\n        require(tx.outputs[0].lockingBytecode == ownerLockingBytecode, \"must pay the owner\");\n        require(tx.outputs[0].tokenCategory.length == 0, \"withdrawal must be plain BCH\");\n    }\n}\n",
+  "fingerprint": "ef35d9d8ee8edaeb2964eda9f75577021e120bdcb59974def9dfc6fdf193ee28",
+  "debug": {
+    "bytecode": "5479a988727cad7cb175c4519d00cd8800d18277009c",
+    "sourceMap": "15:24:15:35;;:16::36:1;:8::67;16:25:16:46:0;;:8::72:1;17:27:17:39:0;:8::64:1;;18:16:18:33:0;:37::38;:8::78:1;19:27:19:28:0;:16::45:1;:8::93;20:27:20:28:0;:16::43:1;:::50;;:54::55:0;:8::89:1",
+    "logs": [],
+    "requires": [
+      { "ip": 6, "line": 15, "message": "not the owner" },
+      { "ip": 9, "line": 16, "message": "bad owner signature" },
+      { "ip": 11, "line": 17, "message": "event has not ended" },
+      { "ip": 15, "line": 18, "message": "withdrawal must be a single output" },
+      { "ip": 18, "line": 19, "message": "must pay the owner" },
+      { "ip": 25, "line": 20, "message": "withdrawal must be plain BCH" }
+    ]
+  },
+  "compiler": {
+    "name": "cashc",
+    "version": "0.14.0",
+    "options": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true
+    }
+  },
+  "updatedAt": "2026-12-15T06:53:04.164Z"
+}

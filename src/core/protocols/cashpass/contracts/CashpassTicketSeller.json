@@ -1,0 +1,58 @@
+{
+  "contractName": "CashpassTicketSeller",
+  "constructorInputs": [
+    { "name": "ticketCategory", "type": "bytes32" },
+    { "name": "ownerPkh", "type": "bytes20" },
+    { "name": "cashierLockingBytecode", "type": "bytes" }
+  ],
+  "abi": [
+    {
+      "name": "buy",
+      "inputs": [
+        { "name": "recipientPkh", "type": "bytes20" }
+      ]
+    },
+    {
+      "name": "reclaim",
+      "inputs": [
+        { "name": "ownerSig", "type": "sig" },
+        { "name": "ownerPubKey", "type": "pubkey" }
+      ]
+    }
+  ],
+  "bytecode": "OP_3 OP_PICK OP_0 OP_NUMEQUAL OP_IF OP_4 OP_ROLL OP_SIZE 14 OP_EQUALVERIFY OP_INPUTINDEX OP_UTXOTOKENCOMMITMENT OP_INPUTINDEX OP_UTXOTOKENAMOUNT OP_INPUTINDEX OP_UTXOTOKENCATEGORY OP_4 OP_PICK OP_EQUALVERIFY OP_OVER OP_SIZE OP_NIP OP_8 OP_GREATERTHANOREQUAL OP_VERIFY OP_0 OP_OUTPUTBYTECODE OP_6 OP_ROLL OP_EQUALVERIFY OP_0 OP_OUTPUTTOKENCATEGORY OP_SIZE OP_NIP OP_0 OP_NUMEQUALVERIFY OP_0 OP_OUTPUTVALUE OP_OVER OP_GREATERTHANOREQUAL OP_VERIFY OP_1 OP_OUTPUTBYTECODE 76a914 OP_4 OP_ROLL OP_CAT 88ac OP_CAT OP_EQUALVERIFY OP_1 OP_OUTPUTTOKENCATEGORY OP_3 OP_ROLL OP_EQUALVERIFY OP_1 OP_OUTPUTTOKENCOMMITMENT OP_ROT OP_EQUALVERIFY OP_1 OP_OUTPUTTOKENAMOUNT OP_NUMEQUAL OP_NIP OP_NIP OP_ELSE OP_3 OP_ROLL OP_1 OP_NUMEQUALVERIFY OP_4 OP_PICK OP_HASH160 OP_2 OP_PICK OP_EQUALVERIFY OP_3 OP_ROLL OP_4 OP_ROLL OP_CHECKSIGVERIFY OP_INPUTINDEX OP_UTXOTOKENCATEGORY OP_EQUALVERIFY OP_TXOUTPUTCOUNT OP_1 OP_NUMEQUALVERIFY OP_0 OP_OUTPUTBYTECODE 76a914 OP_ROT OP_CAT 88ac OP_CAT OP_EQUALVERIFY OP_0 OP_OUTPUTTOKENCATEGORY OP_SIZE OP_NIP OP_0 OP_NUMEQUAL OP_NIP OP_ENDIF",
+  "source": "pragma cashscript ^0.14.0;\n\n/**\n * CashPass ticket seller.\n *\n * Holds minted tickets and releases one per purchase. The ticket price is the fungible\n * amount carried by the ticket UTXO, so tiers can be priced independently.\n *\n * Purchase output convention: 0 = payment to the cashier, 1 = ticket to the buyer.\n * Any further outputs are the buyer's own BCH change.\n *\n * @param ticketCategory - Category of the ticket NFT and fungible supply\n * @param ownerPkh - Public key hash of the issuer\n * @param cashierLockingBytecode - Locking bytecode of the CashpassCashier contract\n */\ncontract CashpassTicketSeller(\n    bytes32 ticketCategory,\n    bytes20 ownerPkh,\n    bytes cashierLockingBytecode\n) {\n    function buy(bytes20 recipientPkh) {\n        bytes ticketCommitment = tx.inputs[this.activeInputIndex].nftCommitment;\n        int price = tx.inputs[this.activeInputIndex].tokenAmount;\n\n        require(tx.inputs[this.activeInputIndex].tokenCategory == ticketCategory, \"not a CashPass ticket\");\n        require(ticketCommitment.length >= 8, \"malformed ticket\");\n\n        require(tx.outputs[0].lockingBytecode == cashierLockingBytecode, \"payment must go to the cashier\");\n        require(tx.outputs[0].tokenCategory.length == 0, \"payment must be plain BCH\");\n        require(tx.outputs[0].value >= price, \"underpaid\");\n\n        require(tx.outputs[1].lockingBytecode == new LockingBytecodeP2PKH(recipientPkh), \"ticket must go to the buyer\");\n        require(tx.outputs[1].tokenCategory == ticketCategory, \"wrong ticket category\");\n        require(tx.outputs[1].nftCommitment == ticketCommitment, \"ticket altered\");\n        require(tx.outputs[1].tokenAmount == price, \"ticket amount altered\");\n\n        // require(checkSig(buyerSig, buyerPubKey), \"buyer must sign\");\n    }\n\n    /**\n     * Unsold tickets are burned in place. The NFT and its fungible amount are simply never\n     * recreated in an output, so the ticket supply is destroyed; the seller's satoshis are\n     * swept to the issuer in the same transaction.\n     *\n     * Reclaim output convention: 0 = plain-BCH payout to the issuer (no token output).\n     */\n    function reclaim(sig ownerSig, pubkey ownerPubKey) {\n        require(hash160(ownerPubKey) == ownerPkh, \"not the owner\");\n        require(checkSig(ownerSig, ownerPubKey), \"bad owner signature\");\n        require(tx.inputs[this.activeInputIndex].tokenCategory == ticketCategory, \"not a CashPass ticket\");\n\n        require(tx.outputs.length == 1, \"reclaim must be a single output\");\n        require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(ownerPkh), \"sats must go to the owner\");\n        require(tx.outputs[0].tokenCategory.length == 0, \"owner payout must be plain BCH\");\n    }\n}\n",
+  "fingerprint": "f36441dbc41664d640d585892f3c1de55a0f6cb00464461893fbad3a3b5aa92e",
+  "debug": {
+    "bytecode": "5379009c63547a82011488c0cfc0d0c0ce54798878827758a26900cd567a8800d18277009d00cc78a26951cd0376a914547a7e0288ac7e8851d1537a8851d27b8851d39c777767537a519d5479a9527988537a547aadc0ce88c4519d00cd0376a9147b7e0288ac7e8800d18277009c7768",
+    "sourceMap": "21:4:38:5;;;;;:17:21:37;;;;;22:43:22:64;:33::79:1;23:30:23:51:0;:20::64:1;25:26:25:47:0;:16::62:1;:66::80:0;;:8::107:1;26:16:26:32:0;:::39:1;;:43::44:0;:16:::1;:8::66;28:27:28:28:0;:16::45:1;:49::71:0;;:8::107:1;29:27:29:28:0;:16::43:1;:::50;;:54::55:0;:8::86:1;30:27:30:28:0;:16::35:1;:39::44:0;:16:::1;:8::59;32:27:32:28:0;:16::45:1;:49::87:0;:74::86;;:49::87:1;;;:8::120;33:27:33:28:0;:16::43:1;:47::61:0;;:8::88:1;34:27:34:28:0;:16::43:1;:47::63:0;:8::83:1;35:27:35:28:0;:16::41:1;:8::77;21:39:38:5;;:4;47::55::0;;;;48:24:48:35;;:16::36:1;:40::48:0;;:8::67:1;49:25:49:33:0;;:35::46;;:8::72:1;50:26:50:47:0;:16::62:1;:8::107;52:16:52:33:0;:37::38;:8::75:1;53:27:53:28:0;:16::45:1;:49::83:0;:74::82;:49::83:1;;;:8::114;54:27:54:28:0;:16::43:1;:::50;;:54::55:0;:8::91:1;47:55:55:5;16:0:56:1",
+    "logs": [],
+    "requires": [
+      { "ip": 21, "line": 25, "message": "not a CashPass ticket" },
+      { "ip": 27, "line": 26, "message": "malformed ticket" },
+      { "ip": 32, "line": 28, "message": "payment must go to the cashier" },
+      { "ip": 38, "line": 29, "message": "payment must be plain BCH" },
+      { "ip": 43, "line": 30, "message": "underpaid" },
+      { "ip": 52, "line": 32, "message": "ticket must go to the buyer" },
+      { "ip": 57, "line": 33, "message": "wrong ticket category" },
+      { "ip": 61, "line": 34, "message": "ticket altered" },
+      { "ip": 65, "line": 35, "message": "ticket amount altered" },
+      { "ip": 77, "line": 48, "message": "not the owner" },
+      { "ip": 82, "line": 49, "message": "bad owner signature" },
+      { "ip": 85, "line": 50, "message": "not a CashPass ticket" },
+      { "ip": 88, "line": 52, "message": "reclaim must be a single output" },
+      { "ip": 96, "line": 53, "message": "sats must go to the owner" },
+      { "ip": 103, "line": 54, "message": "owner payout must be plain BCH" }
+    ],
+    "sourceTags": "5:9:pv;62:63:sc;100:100:sc"
+  },
+  "compiler": {
+    "name": "cashc",
+    "version": "0.14.0",
+    "options": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true
+    }
+  },
+  "updatedAt": "2026-12-15T06:53:04.699Z"
+}

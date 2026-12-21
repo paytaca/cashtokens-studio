@@ -1,0 +1,66 @@
+{
+  "contractName": "CashpassTicketMinter",
+  "constructorInputs": [
+    { "name": "ticketCategory", "type": "bytes32" },
+    { "name": "authkeyCategory", "type": "bytes32" },
+    { "name": "authguardLockingBytecode", "type": "bytes" }
+  ],
+  "abi": [
+    {
+      "name": "mint",
+      "inputs": [
+        { "name": "authguardInputIndex", "type": "int" },
+        { "name": "newTierCommitment", "type": "bytes" },
+        { "name": "ticketPrice", "type": "int" },
+        { "name": "ticketRecipient", "type": "bytes" }
+      ]
+    }
+  ],
+  "bytecode": "OP_3 OP_PICK OP_INPUTINDEX OP_NUMNOTEQUAL OP_VERIFY OP_1 OP_UTXOTOKENCATEGORY OP_2 OP_PICK OP_EQUALVERIFY OP_3 OP_PICK OP_UTXOBYTECODE OP_3 OP_PICK OP_EQUALVERIFY OP_3 OP_PICK OP_UTXOTOKENCATEGORY OP_OVER OP_2 OP_CAT OP_EQUALVERIFY OP_INPUTINDEX OP_UTXOTOKENCATEGORY OP_OVER OP_2 OP_CAT OP_EQUALVERIFY OP_INPUTINDEX OP_UTXOTOKENAMOUNT OP_0 OP_NUMEQUALVERIFY OP_0 OP_OUTPUTBYTECODE OP_3 OP_ROLL OP_EQUALVERIFY OP_0 OP_OUTPUTTOKENCATEGORY OP_OVER OP_2 OP_CAT OP_EQUALVERIFY OP_0 OP_OUTPUTTOKENCOMMITMENT OP_3 OP_PICK OP_UTXOTOKENCOMMITMENT OP_EQUALVERIFY OP_1 OP_OUTPUTBYTECODE OP_INPUTINDEX OP_UTXOBYTECODE OP_EQUALVERIFY OP_1 OP_OUTPUTTOKENCATEGORY OP_OVER OP_2 OP_CAT OP_EQUALVERIFY OP_1 OP_OUTPUTTOKENAMOUNT OP_0 OP_NUMEQUALVERIFY OP_1 OP_OUTPUTTOKENCOMMITMENT OP_4 OP_PICK OP_EQUALVERIFY OP_2 OP_OUTPUTTOKENCATEGORY OP_ROT OP_EQUALVERIFY OP_2 OP_OUTPUTTOKENAMOUNT OP_0 OP_NUMEQUALVERIFY OP_2 OP_OUTPUTTOKENCOMMITMENT OP_1 OP_UTXOTOKENCOMMITMENT OP_EQUALVERIFY OP_INPUTINDEX OP_UTXOTOKENCOMMITMENT OP_1 OP_SPLIT OP_4 OP_ROLL OP_1 OP_SPLIT OP_SWAP OP_3 OP_PICK OP_EQUALVERIFY OP_0 OP_0 OP_3 OP_BEGIN OP_DUP OP_TXOUTPUTCOUNT OP_LESSTHAN OP_DUP OP_TOALTSTACK OP_IF OP_DUP OP_OUTPUTTOKENCATEGORY OP_7 OP_PICK OP_EQUAL OP_IF OP_DUP OP_OUTPUTBYTECODE OP_10 OP_PICK OP_EQUALVERIFY OP_DUP OP_OUTPUTTOKENAMOUNT OP_9 OP_PICK OP_NUMEQUALVERIFY OP_DUP OP_OUTPUTTOKENCOMMITMENT OP_SIZE OP_NIP OP_8 OP_GREATERTHANOREQUAL OP_VERIFY OP_DUP OP_OUTPUTTOKENCOMMITMENT OP_1 OP_SPLIT OP_OVER OP_8 OP_PICK OP_EQUALVERIFY OP_SIZE OP_7 OP_GREATERTHANOREQUAL OP_VERIFY OP_4 OP_PICK OP_3 OP_PICK OP_OUTPUTTOKENAMOUNT OP_ADD OP_5 OP_ROLL OP_DROP OP_SWAP OP_TOALTSTACK OP_SWAP OP_2SWAP OP_ROT OP_FROMALTSTACK OP_3 OP_ROLL OP_1ADD OP_SWAP OP_2SWAP OP_ROT OP_2DROP OP_ELSE OP_DUP OP_TXOUTPUTCOUNT OP_1SUB OP_NUMEQUALVERIFY OP_DUP OP_OUTPUTTOKENCATEGORY OP_SIZE OP_NIP OP_0 OP_NUMEQUALVERIFY OP_ENDIF OP_1ADD OP_ENDIF OP_FROMALTSTACK OP_NOT OP_UNTIL OP_DROP OP_DUP OP_0 OP_GREATERTHAN OP_VERIFY OP_ROT OP_BIN2NUM OP_3 OP_ROLL OP_BIN2NUM OP_ROT OP_SUB OP_NUMEQUALVERIFY OP_0 OP_OUTPUTTOKENAMOUNT OP_4 OP_ROLL OP_UTXOTOKENAMOUNT OP_ROT OP_SUB OP_NUMEQUALVERIFY OP_2DROP OP_2DROP OP_1",
+  "source": "pragma cashscript ^0.14.0;\n\n/**\n * CashPass tier minter.\n *\n * One instance of this contract sits behind every ticket tier. It holds a minting-capable NFT\n * whose commitment is `tier (1 byte) | remaining (4-byte little-endian)`. The fungible supply\n * stays in the event's AuthGuard authhead; a mint spends both the tier minter and the authhead,\n * assigns `ticketPrice` units to each ticket, and returns the authhead with the reduced supply.\n *\n * The contract is intentionally signature-less: spending the tier minter requires the AuthGuard\n * authhead input, and the AuthGuard can only be spent with the issuer's AuthKey.\n *\n * Mint input convention:\n *   input 0       AuthGuard authhead (unlockWithNft(true))\n *   input 1       AuthKey NFT (required by the AuthGuard contract)\n *   active input  tier minter (this contract)\n *   remaining     funders\n *\n * Mint output convention:\n *   output 0      AuthGuard authhead: same commitment, supply reduced by the minted amount\n *   output 1      tier minter: same address, `amount = 0`, updated `newTierCommitment`\n *   output 2      AuthKey NFT returned to its owner\n *   outputs 3..n  tickets sent to `ticketRecipient`\n *   last output   optional tokenless BCH change\n *\n * @param ticketCategory - Category of the ticket NFT and fungible supply\n * @param authkeyCategory - Category of the AuthKey NFT that authorizes the authhead spend\n * @param authguardLockingBytecode - Locking bytecode of the AuthGuard contract holding the authhead\n */\ncontract CashpassTicketMinter(\n    bytes32 ticketCategory,\n    bytes32 authkeyCategory,\n    bytes authguardLockingBytecode\n) {\n    function mint(\n        int authguardInputIndex,\n        bytes newTierCommitment,\n        int ticketPrice,\n        bytes ticketRecipient\n    ) {\n        // The authhead is a different input; the authkey is pinned to input 1 by the AuthGuard.\n        require(authguardInputIndex != this.activeInputIndex, \"authhead must differ from the tier minter\");\n        require(tx.inputs[1].tokenCategory == authkeyCategory, \"authkey must be input 1\");\n        require(tx.inputs[authguardInputIndex].lockingBytecode == authguardLockingBytecode, \"authhead must be guarded\");\n        require(tx.inputs[authguardInputIndex].tokenCategory == ticketCategory + 0x02, \"authhead must hold the minting NFT\");\n\n        // The tier minter only counts tickets; the supply stays in the AuthGuard.\n        require(tx.inputs[this.activeInputIndex].tokenCategory == ticketCategory + 0x02, \"tier minter must hold a minting NFT\");\n        require(tx.inputs[this.activeInputIndex].tokenAmount == 0, \"tier minter must not hold supply\");\n\n        // The AuthGuard requires its change at output 0 (keepGuarded), with the same commitment.\n        require(tx.outputs[0].lockingBytecode == authguardLockingBytecode, \"authhead change must stay guarded\");\n        require(tx.outputs[0].tokenCategory == ticketCategory + 0x02, \"authhead change lost the minting NFT\");\n        require(tx.outputs[0].nftCommitment == tx.inputs[authguardInputIndex].nftCommitment, \"authhead commitment changed\");\n\n        // The tier minter returns to this contract at output 1 with the decremented counter.\n        require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode, \"tier change must stay here\");\n        require(tx.outputs[1].tokenCategory == ticketCategory + 0x02, \"tier change lost the minting NFT\");\n        require(tx.outputs[1].tokenAmount == 0, \"tier change must not hold supply\");\n        require(tx.outputs[1].nftCommitment == newTierCommitment, \"unexpected tier commitment\");\n\n        // The AuthKey NFT must come back out, otherwise the issuer loses control of the authhead.\n        require(tx.outputs[2].tokenCategory == authkeyCategory, \"authkey must be returned\");\n        require(tx.outputs[2].tokenAmount == 0, \"authkey must not carry fungible tokens\");\n        require(tx.outputs[2].nftCommitment == tx.inputs[1].nftCommitment, \"authkey commitment changed\");\n\n        bytes oldTier, bytes oldRemaining = tx.inputs[this.activeInputIndex].nftCommitment.split(1);\n        bytes newTier, bytes newRemaining = newTierCommitment.split(1);\n        require(newTier == oldTier, \"tier changed\");\n\n        int mintedAmount = 0;\n        int mintedCount = 0;\n        for (int i = 3; i < tx.outputs.length; i++) {\n            if (tx.outputs[i].tokenCategory == ticketCategory) {\n                require(tx.outputs[i].lockingBytecode == ticketRecipient, \"ticket must go to the recipient\");\n                require(tx.outputs[i].tokenAmount == ticketPrice, \"wrong ticket price\");\n                require(tx.outputs[i].nftCommitment.length >= 8, \"ticket commitment too short\");\n\n                bytes ticketTier, bytes ticketRest = tx.outputs[i].nftCommitment.split(1);\n                require(ticketTier == oldTier, \"ticket belongs to another tier\");\n                require(ticketRest.length >= 7, \"ticket header too short\");\n\n                mintedAmount += tx.outputs[i].tokenAmount;\n                mintedCount += 1;\n            } else {\n                require(i == tx.outputs.length - 1, \"only the last output may be change\");\n                require(tx.outputs[i].tokenCategory.length == 0, \"change must not carry tokens\");\n            }\n        }\n\n        require(mintedCount > 0, \"nothing minted\");\n        require(int(newRemaining) == int(oldRemaining) - mintedCount, \"tier capacity exceeded\");\n        require(tx.outputs[0].tokenAmount == tx.inputs[authguardInputIndex].tokenAmount - mintedAmount, \"supply mismatch\");\n    }\n}\n",
+  "fingerprint": "cd54bbb4608d8e4b655279c681cd3da0f63b16863a76472163d49ec7f11d6760",
+  "debug": {
+    "bytecode": "5379c09e6951ce5279885379c75379885379ce78527e88c0ce78527e88c0d0009d00cd537a8800d178527e8800d25379cf8851cdc0c78851d178527e8851d3009d51d254798852d17b8852d3009d52d251cf88c0cf517f547a517f7c5379880000536576c49f766b6376d15779876376cd5a798876d359799d76d2827758a26976d2517f785879888257a26954795379d393557a757c6b7c727b6c537a8b7c727b6d6776c48c9d76d18277009d688b686c9166757600a0697b81537a817b949d00d3547ad07b949d6d6d51",
+    "sourceMap": "43:16:43:35;;:39::60;:16:::1;:8::107;44:26:44:27:0;:16::42:1;:46::61:0;;:8::90:1;45:26:45:45:0;;:16::62:1;:66::90:0;;:8::120:1;46:26:46:45:0;;:16::60:1;:64::78:0;:81::85;:64:::1;:8::125;49:26:49:47:0;:16::62:1;:66::80:0;:83::87;:66:::1;:8::128;50:26:50:47:0;:16::60:1;:64::65:0;:8::103:1;53:27:53:28:0;:16::45:1;:49::73:0;;:8::112:1;54:27:54:28:0;:16::43:1;:47::61:0;:64::68;:47:::1;:8::110;55:27:55:28:0;:16::43:1;:57::76:0;;:47::91:1;:8::124;58:27:58:28:0;:16::45:1;:59::80:0;:49::97:1;:8::129;59:27:59:28:0;:16::43:1;:47::61:0;:64::68;:47:::1;:8::106;60:27:60:28:0;:16::41:1;:45::46:0;:8::84:1;61:27:61:28:0;:16::43:1;:47::64:0;;:8::96:1;64:27:64:28:0;:16::43:1;:47::62:0;:8::92:1;65:27:65:28:0;:16::41:1;:45::46:0;:8::90:1;66:27:66:28:0;:16::43:1;:57::58:0;:47::73:1;:8::105;68:54:68:75:0;:44::90:1;:97::98:0;:44::99:1;69::69:61:0;;:68::69;:44::70:1;70:16:70:23:0;:27::34;;:8::52:1;72:27:72:28:0;73:26:73:27;74:21:74:22;:8:90:9;:24:74:25;:28::45;:24:::1;;;:52:90:9:0;75:27:75:28;:16::43:1;:47::61:0;;:16:::1;:63:86:13:0;76:35:76:36;:24::53:1;:57::72:0;;:16::109:1;77:35:77:36:0;:24::49:1;:53::64:0;;:16::88:1;78:35:78:36:0;:24::51:1;:::58;;:62::63:0;:24:::1;:16::96;80:64:80:65:0;:53::80:1;:87::88:0;:53::89:1;81:24:81:34:0;:38::45;;:16::81:1;82:24:82:41;:45::46:0;:24:::1;:16::75;84::84:28:0;;:43::44;;:32::57:1;:16;:::58;;;;;;;;;85::85:33;;;;;;75:63:86:13;86:19:89::0;87:24:87:25;:29::46;:::50:1;:16::90;88:35:88:36:0;:24::51:1;:::58;;:62::63:0;:16::97:1;86:19:89:13;74:47:74:50;:52:90:9;;:8;;;92:16:92:27:0;:30::31;:16:::1;:8::51;93:20:93:32:0;:16::33:1;:41::53:0;;:37::54:1;:57::68:0;:37:::1;:8::96;94:27:94:28:0;:16::41:1;:55::74:0;;:45::87:1;:90::102:0;:45:::1;:8::123;41:6:95:5;;",
+    "logs": [],
+    "requires": [
+      { "ip": 7, "line": 43, "message": "authhead must differ from the tier minter" },
+      { "ip": 12, "line": 44, "message": "authkey must be input 1" },
+      { "ip": 18, "line": 45, "message": "authhead must be guarded" },
+      { "ip": 25, "line": 46, "message": "authhead must hold the minting NFT" },
+      { "ip": 31, "line": 49, "message": "tier minter must hold a minting NFT" },
+      { "ip": 35, "line": 50, "message": "tier minter must not hold supply" },
+      { "ip": 40, "line": 53, "message": "authhead change must stay guarded" },
+      { "ip": 46, "line": 54, "message": "authhead change lost the minting NFT" },
+      { "ip": 52, "line": 55, "message": "authhead commitment changed" },
+      { "ip": 57, "line": 58, "message": "tier change must stay here" },
+      { "ip": 63, "line": 59, "message": "tier change lost the minting NFT" },
+      { "ip": 67, "line": 60, "message": "tier change must not hold supply" },
+      { "ip": 72, "line": 61, "message": "unexpected tier commitment" },
+      { "ip": 76, "line": 64, "message": "authkey must be returned" },
+      { "ip": 80, "line": 65, "message": "authkey must not carry fungible tokens" },
+      { "ip": 85, "line": 66, "message": "authkey commitment changed" },
+      { "ip": 97, "line": 70, "message": "tier changed" },
+      { "ip": 118, "line": 76, "message": "ticket must go to the recipient" },
+      { "ip": 123, "line": 77, "message": "wrong ticket price" },
+      { "ip": 130, "line": 78, "message": "ticket commitment too short" },
+      { "ip": 138, "line": 81, "message": "ticket belongs to another tier" },
+      { "ip": 142, "line": 82, "message": "ticket header too short" },
+      { "ip": 169, "line": 87, "message": "only the last output may be change" },
+      { "ip": 175, "line": 88, "message": "change must not carry tokens" },
+      { "ip": 186, "line": 92, "message": "nothing minted" },
+      { "ip": 194, "line": 93, "message": "tier capacity exceeded" },
+      { "ip": 202, "line": 94, "message": "supply mismatch" }
+    ],
+    "sourceTags": "161:161:sc;174:174:fu;175:178:lc;179:179:sc"
+  },
+  "compiler": {
+    "name": "cashc",
+    "version": "0.14.0",
+    "options": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true
+    }
+  },
+  "updatedAt": "2026-12-15T06:53:04.446Z"
+}

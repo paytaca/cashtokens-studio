@@ -11,13 +11,11 @@ pragma cashscript ^0.14.0;
  *
  * @param ticketCategory - Category of the ticket NFT and fungible supply
  * @param ownerPkh - Public key hash of the issuer
- * @param minterLockingBytecode - Locking bytecode of the CashpassTicketMinter contract
  * @param cashierLockingBytecode - Locking bytecode of the CashpassCashier contract
  */
 contract CashpassTicketSeller(
     bytes32 ticketCategory,
     bytes20 ownerPkh,
-    bytes minterLockingBytecode,
     bytes cashierLockingBytecode
 ) {
     function buy(bytes20 recipientPkh) {
@@ -40,24 +38,19 @@ contract CashpassTicketSeller(
     }
 
     /**
-     * Unsold tickets go back to the minter, which burns them at teardown.
-     * The seller's satoshis go to the issuer.
+     * Unsold tickets are burned in place. The NFT and its fungible amount are simply never
+     * recreated in an output, so the ticket supply is destroyed; the seller's satoshis are
+     * swept to the issuer in the same transaction.
+     *
+     * Reclaim output convention: 0 = plain-BCH payout to the issuer (no token output).
      */
     function reclaim(sig ownerSig, pubkey ownerPubKey) {
         require(hash160(ownerPubKey) == ownerPkh, "not the owner");
         require(checkSig(ownerSig, ownerPubKey), "bad owner signature");
-        require(tx.outputs.length == 2, "reclaim returns the ticket and pays the owner");
-
-        bytes ticketCommitment = tx.inputs[this.activeInputIndex].nftCommitment;
-        int amount = tx.inputs[this.activeInputIndex].tokenAmount;
         require(tx.inputs[this.activeInputIndex].tokenCategory == ticketCategory, "not a CashPass ticket");
 
-        require(tx.outputs[0].lockingBytecode == minterLockingBytecode, "ticket must return to the minter");
-        require(tx.outputs[0].tokenCategory == ticketCategory, "wrong ticket category");
-        require(tx.outputs[0].nftCommitment == ticketCommitment, "ticket altered");
-        require(tx.outputs[0].tokenAmount == amount, "ticket amount altered");
-
-        require(tx.outputs[1].lockingBytecode == new LockingBytecodeP2PKH(ownerPkh), "sats must go to the owner");
-        require(tx.outputs[1].tokenCategory.length == 0, "owner payout must be plain BCH");
+        require(tx.outputs.length == 1, "reclaim must be a single output");
+        require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(ownerPkh), "sats must go to the owner");
+        require(tx.outputs[0].tokenCategory.length == 0, "owner payout must be plain BCH");
     }
 }
