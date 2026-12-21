@@ -79,6 +79,13 @@
 
                     <q-form>
                         <template v-if="isParsableNftCollection">
+                            <q-banner v-if="!contractVersionSupported"
+                                class="bg-warning text-dark rounded-borders q-mb-md">
+                                <q-icon name="warning" class="q-mr-sm" />
+                                {{ eventMetadata?.contractVersion
+                                    ? t('cashpass.version.unsupported', { version: eventMetadata.contractVersion })
+                                    : t('cashpass.version.missing') }}
+                            </q-banner>
                             <FormField>
                                 <label>{{ t('mint.tier') }}</label>
                                 <q-select v-model="selectedTierKey" :options="tierOptions" outlined dark
@@ -97,6 +104,32 @@
                                         </q-item>
                                     </template>
                                 </q-select>
+                            </FormField>
+
+                            <FormField v-if="usesTierMinters">
+                                <label>{{ t('mint.price') }}</label>
+                                <div class="row items-center q-gutter-sm">
+                                    <q-chip dense :color="isPaidTier ? 'primary' : 'grey-8'"
+                                        :text-color="isPaidTier ? 'dark' : 'white'">
+                                        {{ isPaidTier ? t('mint.priceValue', { price: selectedPriceSats }) : t('mint.free') }}
+                                    </q-chip>
+                                    <q-chip v-if="tierRemaining !== undefined" dense color="grey-8" text-color="white">
+                                        {{ t('mint.remainingValue', { remaining: tierRemaining }) }}
+                                    </q-chip>
+                                    <q-spinner v-else-if="tierMinterLoading" size="16px" color="primary" />
+                                </div>
+                                <div v-if="!eventMetadata" class="text-caption text-negative q-mt-xs flex items-center q-gutter-x-xs">
+                                    <q-icon name="warning" size="14px" />
+                                    <span>{{ t('mint.metadataMissing') }}</span>
+                                </div>
+                                <div v-else-if="tierRemaining === 0" class="text-caption text-negative q-mt-xs flex items-center q-gutter-x-xs">
+                                    <q-icon name="warning" size="14px" />
+                                    <span>{{ t('mint.soldOut') }}</span>
+                                </div>
+                                <div v-else-if="isPaidTier" class="text-caption text-grey-6 q-mt-xs flex items-center q-gutter-x-xs">
+                                    <q-icon name="info" size="14px" color="info" />
+                                    <span>{{ t('mint.sellerHint') }}</span>
+                                </div>
                             </FormField>
 
                             <div v-if="tierOptions.length === 0"
@@ -121,7 +154,13 @@
 
                             <FormField>
                                 <label>{{ t('mint.numberOfNfts') }}</label>
-                                <q-input v-model.number="mintQuantity" type="number" :min="1" outlined dark />
+                                <q-input v-model.number="mintQuantity" type="number" :min="1"
+                                    :max="usesTierMinters ? tierRemaining ?? undefined : undefined" outlined dark />
+                                <div v-if="usesTierMinters && tierRemaining !== undefined && mintQuantity > tierRemaining"
+                                    class="text-caption text-negative q-mt-xs flex items-center q-gutter-x-xs">
+                                    <q-icon name="warning" size="14px" />
+                                    <span>{{ t('mint.quantityExceeds', { remaining: tierRemaining }) }}</span>
+                                </div>
                             </FormField>
 
                             <FormField v-if="venueSeats.length > 0">
@@ -224,14 +263,19 @@
                         </template>
 
                         <FormField>
-                            <label>{{ t('mint.recipient') }}</label>
+                            <label>{{ isPaidTier ? t('mint.sellerRecipient') : t('mint.recipient') }}</label>
                             <q-input v-model="recipient" outlined dark :placeholder="t('mint.enterTokenAddress')"
-                                clearable>
+                                :disable="isPaidTier" clearable>
                                 <template v-slot:append>
-                                    <q-btn v-if="!recipient" dense flat :label="t('mint.self')" color="warning"
-                                        @click="setSelfRecipient" />
+                                    <q-btn v-if="!isPaidTier && !recipient" dense flat :label="t('mint.self')"
+                                        color="warning" @click="setSelfRecipient" />
                                 </template>
                             </q-input>
+                            <div v-if="isPaidTier && !sellerAddress"
+                                class="text-caption text-negative q-mt-xs flex items-center q-gutter-x-xs">
+                                <q-icon name="warning" size="14px" />
+                                <span>{{ t('mint.sellerMissing') }}</span>
+                            </div>
                         </FormField>
                         <div class="flex justify-end q-gutter-x-sm q-mt-lg">
                             <q-btn :label="t('mint.cancel')" flat text-color="primary" @click="router.back()" />
@@ -261,13 +305,15 @@ import { storeToRefs } from 'pinia'
 import { ipfsToGatewayUrl } from 'src/core/ipfs'
 import CopyText from 'components/CopyText.vue'
 import { DecoratedUtxo, UtxoWithAuthKey, UtxoWithPath } from 'src/core/types'
-import { mintNextNftSequence, mintNftSequence, mintNftMinters, mintNfts, isBroadcastSuccess } from 'src/core/transaction'
+import { mintNextNftSequence, mintNftSequence, mintNftMinters, mintNfts, mintCashpassTickets, isBroadcastSuccess, type CashpassTierMinterUtxo } from 'src/core/transaction'
 import { broadcast } from 'src/core/transaction/broadcast'
 import { decodeCashAddress, vmNumberToBigInt } from 'bitauth-libauth-v3'
 import { delay, hexToBin } from 'mainnet-js'
 import TransactionStatusDialog from 'src/components/dialogs/TransactionStatusDialog.vue'
 import { NftType, ParsableNftCollection } from 'src/core/bcmr/bcmr-v2.schema'
-import { encodeTicketCommitment, readEventTime, readVenueSchematics, seatToLocation, seatToSeatMode, SeatMode, type VenueMap, type VenueSeat } from 'src/core/protocols/cashpass'
+import { decodeTierMinterCommitment, encodeTicketCommitment, isSupportedContractVersion, readEventMetadata, readEventTime, readVenueSchematics, seatToLocation, seatToSeatMode, SeatMode, zoneToSeat, type EventMetadata, type VenueMap, type VenueSeat } from 'src/core/protocols/cashpass'
+import { createTicketMinterContract } from 'src/core/protocols/cashpass/contracts'
+import { createAuthguardContract } from 'src/core/authguard'
 import VenueMapEditor from 'src/components/cashpass/VenueMapEditor.vue'
 import { type SignTransactionRequest } from '@wizardconnect/core'
 import FormField from 'components/FormField.vue'
@@ -368,12 +414,113 @@ const tierNumber = computed(() => {
     }
 })
 
-/** Commitment for a general-admission ticket: tier + event time, without an assigned seat. */
+// CashPass events mint the maximum fungible supply at genesis, while older parsable collections
+// created NFT-only authheads. A non-zero authhead amount therefore marks the tier-minter flow.
+const usesTierMinters = computed(() => (minter.value?.token?.amount ?? 0n) > 0n)
+
+const eventMetadata = ref<EventMetadata>()
+const tierMinterUtxo = ref<CashpassTierMinterUtxo>()
+const tierRemaining = ref<number>()
+const tierMinterLoading = ref(false)
+
+/** AuthGuard + tier-minter contracts derived from the authhead's authkey category. */
+const tierContracts = computed(() => {
+    const authhead = minter.value
+    const category = authhead?.token?.category
+    const authkeyCategory = authhead?.authkey?.token?.category
+    if (!category || !authkeyCategory) return undefined
+
+    const network = import.meta.env.VITE_BCH_NETWORK as any
+    const authguard = createAuthguardContract({ authkeyTokenId: authkeyCategory, network })
+    const tierMinter = createTicketMinterContract({
+        ticketCategory: category,
+        authkeyCategory,
+        authguardLockingBytecode: authguard.bytecode,
+        network,
+    })
+
+    return { authguard, tierMinter, network }
+})
+
+const selectedPriceSats = computed(() => {
+    if (!usesTierMinters.value) return 0
+    return eventMetadata.value?.priceSats[selectedTierKey.value] ?? 0
+})
+
+const isPaidTier = computed(() => selectedPriceSats.value > 0)
+const sellerAddress = computed(() => eventMetadata.value?.sellerAddress ?? '')
+
+const loadEventMetadata = async () => {
+    const identifier = minter.value?.identitySnapshotIdentifier
+    if (!identifier) return
+
+    const byHash = await db.registry.where('contentHash').equals(identifier.contentHash).first()
+    const record = byHash
+        ?? await db.registry.where('authbase').equals(identifier.identity.authbase).first()
+    eventMetadata.value = readEventMetadata(record?.registry.extensions?.cashtokensStudio)
+}
+
+/**
+ * CashPass tickets mint only when the registry records a contract version this build supports.
+ * Generic collections carry no CashPass metadata, so they are never gated.
+ */
+const contractVersionSupported = computed(
+    () => !eventMetadata.value || isSupportedContractVersion(eventMetadata.value.contractVersion)
+)
+
+/** Fetches the tier-minter UTXO and reads its remaining-ticket counter. */
+const loadTierMinterState = async () => {
+    tierMinterUtxo.value = undefined
+    tierRemaining.value = undefined
+
+    if (!usesTierMinters.value || tierNumber.value === undefined) return
+    const contracts = tierContracts.value
+    if (!contracts) return
+
+    tierMinterLoading.value = true
+    try {
+        const utxos = await contracts.tierMinter.getUtxos()
+        const candidate = utxos.find((utxo) => {
+            const counter = decodeTierMinterCommitment(utxo.token?.nft?.commitment ?? '')
+            return counter?.tier === tierNumber.value
+        })
+        if (!candidate) return
+
+        const counter = decodeTierMinterCommitment(candidate.token?.nft?.commitment ?? '')
+        tierMinterUtxo.value = { ...candidate, address: contracts.tierMinter.address }
+        tierRemaining.value = counter?.remaining
+    } catch (error) {
+        console.error(error)
+    } finally {
+        tierMinterLoading.value = false
+    }
+}
+
+/** Keeps the recipient aligned with the tier: paid tiers always mint to the seller. */
+const syncRecipient = () => {
+    if (!usesTierMinters.value) return
+    if (isPaidTier.value) {
+        recipient.value = sellerAddress.value
+        return
+    }
+    recipient.value = wallet.value?.getTokenDepositAddress(0) ?? ''
+}
+
+/** Commitment for a ticket: tier + event time, plus the tier's zone/gate when the event publishes
+ * one and no seat is assigned. */
 const baseTicketCommitment = computed(() => {
     if (tierNumber.value === undefined || eventTime.value === undefined) return undefined
 
+    const zone = eventMetadata.value?.zone[selectedTierKey.value]
+    const location = zone ? zoneToSeat(zone) : { seatMode: SeatMode.None, seat: '' }
+
     try {
-        return encodeTicketCommitment({ tier: tierNumber.value, eventTime: eventTime.value, seatMode: SeatMode.None })
+        return encodeTicketCommitment({
+            tier: tierNumber.value,
+            eventTime: eventTime.value,
+            seatMode: location.seatMode,
+            seat: location.seat,
+        })
     } catch {
         return undefined
     }
@@ -467,7 +614,16 @@ const minting = ref(false)
 const canMint = computed(() => {
     if (minting.value) return false
     if (!isParsableNftCollection.value) return true
+    if (!contractVersionSupported.value) return false
     if (!baseTicketCommitment.value || mintQuantity.value < 1) return false
+
+    if (usesTierMinters.value) {
+        if (!eventMetadata.value) return false
+        if (isPaidTier.value && !sellerAddress.value) return false
+        if (tierMinterLoading.value || !tierMinterUtxo.value || tierRemaining.value === undefined) return false
+        if (mintQuantity.value > tierRemaining.value) return false
+    }
+
     if (selectedSeatId.value) return seatCommitments.value !== undefined
     return true
 })
@@ -481,6 +637,11 @@ watch(tierOptions, (options) => {
     if (options.some((option) => option.value === selectedTierKey.value)) return
     selectedTierKey.value = options[0]!.value
 }, { immediate: true })
+
+watch(selectedTierKey, () => {
+    void loadTierMinterState()
+    syncRecipient()
+})
 
 const nextSequence = computed(() => {
     if (!isSequentialNftCollection.value) return 0
@@ -557,11 +718,58 @@ const mintMutables = async (): Promise<SignTransactionRequest & { mintOutputs: T
 }
 
 /**
+ * Mints from a tier-minter event: the authhead authorizes the mint, the tier minter decrements
+ * its counter, and tickets carry `priceSats` fungible units. Paid batches go to the seller,
+ * free batches to the chosen recipient.
+ */
+const mintTierTickets = async (): Promise<SignTransactionRequest & { mintOutputs: TransactionOutput[] }> => {
+    const authhead = minter.value
+    const authkey = authhead?.authkey
+    const contracts = tierContracts.value
+    const metadata = eventMetadata.value
+    const tierMinter = tierMinterUtxo.value
+    const commitment = baseTicketCommitment.value
+
+    if (!authhead || !authkey) throw new Error(t('mint.authkeyRequired'))
+    if (!contracts) throw new Error(t('mint.tierMinterMissing'))
+    if (!metadata) throw new Error(t('mint.metadataMissing'))
+    if (!tierMinter) throw new Error(t('mint.tierMinterMissing'))
+    if (!commitment) throw new Error(t('mint.eventTimeMissing'))
+
+    const recipientAddress = isPaidTier.value ? metadata.sellerAddress : recipient.value
+    if (!recipientAddress) {
+        throw new Error(isPaidTier.value ? t('mint.sellerMissing') : t('mint.enterTokenAddress'))
+    }
+
+    const commitments = seatCommitments.value
+        ?? Array.from({ length: mintQuantity.value }, () => commitment)
+    const priceSats = BigInt(selectedPriceSats.value)
+
+    return mintCashpassTickets({
+        authheadUtxo: authhead,
+        authkeyUtxo: authkey,
+        tierMinterUtxo: tierMinter,
+        authguard: contracts.authguard,
+        tierMinter: contracts.tierMinter,
+        tickets: commitments.slice(0, mintQuantity.value).map((ticketCommitment) => ({
+            commitment: ticketCommitment,
+            priceSats,
+        })),
+        ticketRecipientAddress: recipientAddress,
+        changeRecipientAddress: wallet.value?.getDepositAddress(0),
+        funderUtxos: (wallet.value?.utxos || []) as UtxoWithPath[],
+        network: contracts.network,
+    })
+}
+
+/**
  * Mints CashPass tickets: the chosen tier and the event time published in the registry become
  * the commitment, so the parse bytecode derives the NFT type from the tier byte. When the issuer
  * picks a seat, each ticket carries its own venue location instead.
  */
 const mintParsableTicket = async (): Promise<SignTransactionRequest & { mintOutputs: TransactionOutput[] }> => {
+    if (usesTierMinters.value) return mintTierTickets()
+
     const commitment = baseTicketCommitment.value
     if (!commitment) throw new Error(t('mint.eventTimeMissing'))
 
@@ -581,6 +789,11 @@ const mintParsableTicket = async (): Promise<SignTransactionRequest & { mintOutp
     })
 }
 const mint = async () => {
+    if (isParsableNftCollection.value && !contractVersionSupported.value) {
+        $q.notify({ type: 'negative', message: t('cashpass.version.mintDisabled') })
+        return
+    }
+
     startLoader(txTaskList, () => {
         $q.notify({ type: 'warning', message: 'Cancelled by user' })
     })
@@ -799,6 +1012,9 @@ onMounted(async () => {
     }
     if (isParsableNftCollection.value) {
         await loadTicketTypes()
+        await loadEventMetadata()
+        await loadTierMinterState()
+        syncRecipient()
         venueMap.value = await db.getVenueMap(minter.value!.token!.category)
     }
 })
