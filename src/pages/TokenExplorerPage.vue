@@ -40,6 +40,9 @@
 
                 <TokenProfile v-if="category" :profile="profile" :loading="loading" :error="error">
                     <template v-slot:actions>
+                        <q-btn v-if="hasTicketSales" no-caps unelevated color="primary" text-color="dark"
+                            icon="confirmation_number" class="q-mr-sm"
+                            :label="$t('cashpass.buy.buyTickets')" @click="goToTickets" />
                         <q-btn flat dense round icon="refresh" color="grey-4" :loading="loading"
                             :aria-label="$t('tokenExplorerPage.refresh')" @click="refresh" />
                     </template>
@@ -54,6 +57,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TokenProfile from 'src/components/TokenProfile.vue'
 import { useTokenProfile } from 'src/composables/useTokenProfile'
+import { getRegistryWorker } from 'src/workers'
+import { readEventMetadata } from 'src/core/protocols/cashpass'
 
 defineOptions({ name: 'TokenExplorerPage' })
 
@@ -65,6 +70,26 @@ const category = computed(() => String(route.params.category ?? '').trim().toLow
 const { profile, loading, error, refresh } = useTokenProfile(category)
 
 const categoryInput = ref(category.value)
+const hasTicketSales = ref(false)
+
+/** CashPass events expose a seller contract in their registry extension; other tokens do not. */
+watch(category, async (value) => {
+    hasTicketSales.value = false
+    if (!value) return
+    try {
+        const record = await getRegistryWorker().loadRegistry({ authbase: value })
+        hasTicketSales.value = Boolean(
+            readEventMetadata(record?.registry.extensions?.cashtokensStudio)?.sellerAddress
+        )
+    } catch {
+        hasTicketSales.value = false
+    }
+}, { immediate: true })
+
+const goToTickets = () => {
+    if (!category.value) return
+    router.push({ name: 'cashpass-buy', params: { category: category.value } })
+}
 
 // Navigation (context menu, back/forward, a submitted search) is the source of truth for the field.
 watch(category, (value) => {

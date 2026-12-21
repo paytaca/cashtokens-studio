@@ -165,6 +165,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('pages/MintNftPage.vue'),
       },
       {
+        name: 'cashpass-buy',
+        path: ':category/tickets',
+        component: () => import('pages/cashpass/BuyTicketPage.vue'),
+      },
+      {
         name: 'token-explorer',
         // Without a category the explorer shows its search view; `explorer/<category>` loads it.
         path: 'explorer/:category?',
