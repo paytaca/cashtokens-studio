@@ -3,6 +3,7 @@ import { Registry, IdentitySnapshot, NftType } from './bcmr/bcmr-v2.schema';
 import { UtxoTxid, UtxoVout, UtxoWithPath } from './types';
 import { CompactRegistry } from './bcmr/types';
 import type { VenueSeat } from './protocols/cashpass/venue-map';
+import type { SeatingMode } from './protocols/cashpass/template';
 
 export type BumpArtifact = {
   contentHash: string,
@@ -73,9 +74,11 @@ export type VenueMapRecord = {
   imageUri: string,
   seats: VenueSeat[],
   eventTime: number,
-  /** True when the seats are auto-numbered instead of hand-placed on the map. */
+  /** Event-level seating policy chosen in the wizard. */
+  seatingMode?: SeatingMode,
+  /** True when seat numbers come from a `1..seatCount` pool instead of free-form locations. */
   sequentialSeats?: boolean,
-  /** Seat capacity requested in sequential mode; mirrors `seats.length` when set. */
+  /** Size of the sequential seat-number pool; meaningful only when `sequentialSeats` is set. */
   seatCount?: number,
   updatedAt: number,
 }

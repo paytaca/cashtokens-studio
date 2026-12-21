@@ -56,35 +56,24 @@ export function seatToSeatMode(seat: VenueSeat): SeatMode {
     return mode as SeatMode
 }
 
-/** Keeps generated markers away from the image border so every label stays fully visible. */
-export const SEQUENTIAL_SEAT_MARGIN = 0.08
-
 /**
- * Builds `count` seats numbered `1`..`count`, laid out row by row in a grid over the venue image.
- * Only the `seat` segment is set, so each location reads `x1`, `x2`, … and the result is a valid
- * {@link VenueMap} without any manual placement.
+ * Numbers still available to pin on a sequential-seat venue map.
  *
- * @param count - number of seats to generate; non-positive values produce an empty list
- * @param columns - markers per row; defaults to a square-ish grid
+ * The pool is `1..count`; numbers already used by a marker are removed. Sequential mode never
+ * auto-places markers: the issuer clicks the map and picks one of these numbers.
  */
-export function generateSequentialSeats(count: number, columns?: number): VenueSeat[] {
+export function availableSeatNumbers(count: number, seats: VenueSeat[] = []): string[] {
     const total = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
     if (total === 0) return []
 
-    const perRow = Math.max(1, Math.min(total, Math.floor(columns ?? Math.ceil(Math.sqrt(total)))))
-    const rows = Math.ceil(total / perRow)
+    const used = new Set(
+        seats
+            .map((seat) => seat.seat?.trim())
+            .filter((seat): seat is string => Boolean(seat))
+    )
 
-    const place = (index: number, span: number): number => {
-        if (span === 1) return 0.5
-        return SEQUENTIAL_SEAT_MARGIN + ((index + 0.5) * (1 - 2 * SEQUENTIAL_SEAT_MARGIN)) / span
-    }
-
-    return Array.from({ length: total }, (_, index) => ({
-        id: `seq-${index + 1}`,
-        x: place(index % perRow, perRow),
-        y: place(Math.floor(index / perRow), rows),
-        seat: String(index + 1),
-    }))
+    return Array.from({ length: total }, (_, index) => String(index + 1))
+        .filter((seat) => !used.has(seat))
 }
 
 export type VenueSeatValidationError =

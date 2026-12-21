@@ -60,6 +60,8 @@ const tierAboveByteRange: TicketTier = {
     name: 'Tier above the one-byte signed range',
     description: 'Covers type keys that need a second VM number byte',
     fields: getTicketFields(),
+    priceSats: 0,
+    maxQuantity: 10,
 }
 
 describe('parseNft with the event ticket template', () => {

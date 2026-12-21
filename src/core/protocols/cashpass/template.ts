@@ -6,6 +6,26 @@ import { NftTypesMap } from "../../bcmr/bcmr-v2.schema-extra-types"
 export const templateId = '1'
 
 /**
+ * CashScript contract version this build targets. Every event records the version it was created
+ * with in `extensions.cashtokensStudio.contractVersion`; the app refuses to mint tickets for an
+ * event whose version it does not support, so a contract change can never mint against stale
+ * bytecode.
+ */
+export const CONTRACT_VERSION = '0.14.0'
+
+/**
+ * Returns whether a recorded `contractVersion` is supported by this build. Only the major and
+ * minor components are compared, so patch releases of a supported contract stay compatible and a
+ * missing or non-string version is treated as unsupported.
+ */
+export function isSupportedContractVersion(version: unknown): boolean {
+    if (typeof version !== 'string') return false
+    const [major, minor] = version.trim().split('.')
+    const [supportedMajor, supportedMinor] = CONTRACT_VERSION.split('.')
+    return major === supportedMajor && minor === supportedMinor
+}
+
+/**
  * Commitment layout (maximum 128 bytes since the 2026 upgrade, 120 of them for `seat`):
  * - byte 0: `tier`, 1-byte unsigned integer (1-255). It becomes the NFT type, i.e. the
  *   bottom item on the altstack, so `tiersToNftTypes` keys it as a canonical VM number.
@@ -78,12 +98,66 @@ export enum TicketTierType {
     VIP = 2
 }
 
+/**
+ * Event-level seating policy. Open seating does not assign places (general admission or a
+ * zone), while assigned seating pins every ticket to a seat on the venue map.
+ */
+export const SeatingMode = {
+    Open: 'open',
+    Assigned: 'assigned',
+} as const
+
+export type SeatingMode = typeof SeatingMode[keyof typeof SeatingMode]
+
+/**
+ * Optional zone or gate assigned to a tier on open-seating events. The label is folded into
+ * every ticket's commitment as location text — a `section` labelled `A` mints tickets whose
+ * `seat` reads `sA`, a `gate` labelled `1` reads `g1` — so a tier's area is verifiable from the
+ * UTXO alone. Assigned seating ignores it, because those tickets carry a seat instead.
+ */
+export type TicketTierZone = {
+    kind: 'section' | 'gate'
+    label: string
+}
+
 export type TicketTier = {
     /** 1-byte integer (0–255) that maps to the hex key on the bottom of the altstack */
     type: number;
     name: string;
     description: string;
     fields: string[];
+    /** Ticket price in satoshis; carried by each ticket's fungible token amount. */
+    priceSats: number;
+    /** Maximum number of tickets this tier can ever mint. */
+    maxQuantity: number;
+    /** Optional zone or gate for open seating; ignored when the event assigns seats. */
+    zone?: TicketTierZone;
+}
+
+/**
+ * Event capacity metadata published in `registry.extensions.cashtokensStudio`.
+ *
+ * `totalCapacity` includes the unsold buffer: `totalCapacity = sellable + bufferCount`.
+ * The fungible genesis supply is always `MAX_VM_NUMBER`, so capacity is the only real limit.
+ */
+export type EventSupplyMetadata = {
+    seatingMode: SeatingMode;
+    totalCapacity: number;
+    bufferCount: number;
+    waitlist: boolean;
+    /** Address of the tier-minter contract that guards every tier counter. */
+    minterAddress?: string;
+    /** Address of the seller contract that holds minted inventory. */
+    sellerAddress?: string;
+    /** Address of the cashier contract that receives sale proceeds. */
+    cashierAddress?: string;
+    /** Public key hash of the organizer, used by the seller contract's reclaim path. */
+    ownerPkh?: string;
+}
+
+/** Stable hex key for a tier, matching the BCMR `types` keys and the extension maps. */
+export function tierKey(type: number): string {
+    return binToHex(bigIntToVmNumber(BigInt(type)))
 }
 
 /**
@@ -96,13 +170,17 @@ export const tiers: TicketTier[] = structuredClone(
             type: TicketTierType.General,
             name: 'General admission ticket',
             description: 'General admission ticket, with designated seats or area',
-            fields: getTicketFields()
+            fields: getTicketFields(),
+            priceSats: 0,
+            maxQuantity: 100,
         },
         {
             type: TicketTierType.VIP,
             name: 'VIP Pass',
             description: 'VIP access ticket',
-            fields: getTicketFields()
+            fields: getTicketFields(),
+            priceSats: 0,
+            maxQuantity: 10,
         }
     ]
 )
@@ -121,13 +199,27 @@ export function addTier(tiers: TicketTier[], newTier: TicketTier) {
 export function tiersToNftTypes(tiers: TicketTier[]): ParsableNftCollection['types'] {
     const types: NftTypesMap = {}
     tiers.forEach((tier: TicketTier) => {
-        const { type, ...rest } = tier
-        types[binToHex(bigIntToVmNumber(BigInt(type)))] = rest
+        types[tierKey(tier.type)] = {
+            name: tier.name,
+            description: tier.description,
+            fields: tier.fields,
+        }
     })
     return types
 }
 
-export function createEventTicketRegistryTemplate(options: CreateBcmrOptions & { tiers: TicketTier[] }) {
+/** Returns the first unused 1-byte tier value, or `undefined` when all 255 tiers are taken. */
+export function nextTierType(tiers: TicketTier[]): number | undefined {
+    const used = new Set(tiers.map((tier) => tier.type))
+    for (let type = 1; type <= 255; type += 1) {
+        if (!used.has(type)) return type
+    }
+    return undefined
+}
+
+export function createEventTicketRegistryTemplate(
+    options: CreateBcmrOptions & { tiers: TicketTier[]; supply: EventSupplyMetadata }
+) {
     const template = createTokenRegistry(options)
     const timestamp = Object.keys(template.registry.identities![options.authbase]!)[0]!
     if (!template.registry.identities![options.authbase]![timestamp]!.token!.nfts) {
@@ -137,10 +229,96 @@ export function createEventTicketRegistryTemplate(options: CreateBcmrOptions & {
     const collection = template.registry.identities![options.authbase]![timestamp]!.token!.nfts!.parse as ParsableNftCollection
     collection.bytecode = bytecode
     collection.types = tiersToNftTypes(options.tiers)
-    const cashtokensStudio = template.registry.extensions!.cashtokensStudio! as { [key: string]: string; }
+
+    const cashtokensStudio = template.registry.extensions!.cashtokensStudio! as Record<string, unknown>
     cashtokensStudio.t = templateId
+    cashtokensStudio.contractVersion = CONTRACT_VERSION
+    cashtokensStudio.seatingMode = options.supply.seatingMode
+    cashtokensStudio.totalCapacity = String(options.supply.totalCapacity)
+    cashtokensStudio.bufferCount = String(options.supply.bufferCount)
+    cashtokensStudio.waitlist = String(options.supply.waitlist)
+    cashtokensStudio.maxQuantity = Object.fromEntries(
+        options.tiers.map((tier) => [tierKey(tier.type), String(tier.maxQuantity)])
+    )
+    cashtokensStudio.priceSats = Object.fromEntries(
+        options.tiers.map((tier) => [tierKey(tier.type), String(tier.priceSats)])
+    )
+    const zones = Object.fromEntries(
+        options.tiers
+            .filter((tier) => tier.zone?.label?.trim())
+            .map((tier) => [tierKey(tier.type), { kind: tier.zone!.kind, label: tier.zone!.label.trim() }])
+    )
+    if (Object.keys(zones).length > 0) cashtokensStudio.zone = zones
+    if (options.supply.minterAddress) cashtokensStudio.minterAddress = options.supply.minterAddress
+    if (options.supply.sellerAddress) cashtokensStudio.sellerAddress = options.supply.sellerAddress
+    if (options.supply.cashierAddress) cashtokensStudio.cashierAddress = options.supply.cashierAddress
+    if (options.supply.ownerPkh) cashtokensStudio.ownerPkh = options.supply.ownerPkh
+
     // `createTokenRegistry` hashes the registry before the template fields are applied, so the
     // content hash has to be recomputed from the finished document.
     template.contentHash = binToHex(sha256.hash(utf8ToBin(JSON.stringify(template.registry))))
     return template
+}
+
+export type EventMetadata = EventSupplyMetadata & {
+    /** Contract version recorded when the event was created; absent on pre-versioning events. */
+    contractVersion?: string
+    maxQuantity: Record<string, number>
+    priceSats: Record<string, number>
+    /** Per-tier zone/gate label keyed by tier key; empty unless the event uses open seating. */
+    zone: Record<string, TicketTierZone>
+}
+
+function readNumberRecord(value: unknown): Record<string, number> {
+    if (!value || typeof value !== 'object') return {}
+    const result: Record<string, number> = {}
+    for (const [key, raw] of Object.entries(value)) {
+        const parsed = Number(raw)
+        if (Number.isFinite(parsed) && parsed >= 0) result[key] = parsed
+    }
+    return result
+}
+
+function readZoneRecord(value: unknown): Record<string, TicketTierZone> {
+    if (!value || typeof value !== 'object') return {}
+    const result: Record<string, TicketTierZone> = {}
+    for (const [key, raw] of Object.entries(value)) {
+        if (!raw || typeof raw !== 'object') continue
+        const entry = raw as Record<string, unknown>
+        const label = typeof entry.label === 'string' ? entry.label.trim() : ''
+        if ((entry.kind === 'section' || entry.kind === 'gate') && label) {
+            result[key] = { kind: entry.kind, label }
+        }
+    }
+    return result
+}
+
+/**
+ * Reads the CashPass event metadata from the registry extension written by the event wizard.
+ * Returns `undefined` for any registry that is not a CashPass event ticket (`t !== templateId`),
+ * so generic BCMR registries keep working untouched.
+ */
+export function readEventMetadata(extension: unknown): EventMetadata | undefined {
+    if (!extension || typeof extension !== 'object') return undefined
+    const source = extension as Record<string, unknown>
+    if (source.t !== templateId) return undefined
+
+    const seatingMode = source.seatingMode === SeatingMode.Assigned ? SeatingMode.Assigned : SeatingMode.Open
+    const totalCapacity = Number(source.totalCapacity)
+    const bufferCount = Number(source.bufferCount)
+
+    return {
+        seatingMode,
+        totalCapacity: Number.isFinite(totalCapacity) && totalCapacity >= 0 ? totalCapacity : 0,
+        bufferCount: Number.isFinite(bufferCount) && bufferCount >= 0 ? bufferCount : 0,
+        waitlist: source.waitlist === 'true' || source.waitlist === true,
+        contractVersion: typeof source.contractVersion === 'string' ? source.contractVersion : undefined,
+        maxQuantity: readNumberRecord(source.maxQuantity),
+        priceSats: readNumberRecord(source.priceSats),
+        zone: readZoneRecord(source.zone),
+        minterAddress: typeof source.minterAddress === 'string' ? source.minterAddress : undefined,
+        sellerAddress: typeof source.sellerAddress === 'string' ? source.sellerAddress : undefined,
+        cashierAddress: typeof source.cashierAddress === 'string' ? source.cashierAddress : undefined,
+        ownerPkh: typeof source.ownerPkh === 'string' ? source.ownerPkh : undefined,
+    }
 }
