@@ -6,13 +6,16 @@ venue. Nothing about the ticket is stored off-chain except the usual BCMR metada
 so a ticket can be verified and rendered from the UTXO alone.
 
 This directory implements the CashPass event-ticket template: the commitment layout, the
-parsing bytecode, the BCMR registry wiring, and a decoder for reading tickets back.
+parsing bytecode, the BCMR registry wiring, a decoder for reading tickets back, and the three
+CashScript contracts that mint, sell and settle tickets.
 
 ## Ticket model
 
 - **Tier** — the NFT type. It is the bottom item on the altstack, not a declared field.
 - **Price** — carried by the **fungible token amount** of the ticket UTXO, which makes every
   ticket a Mixed CashToken (NFT + amount). The commitment has no price bytes.
+- **Capacity** — enforced per tier by a dedicated tier-minter contract. The fungible genesis
+  supply is `MAX_VM_NUMBER`; the real limit is each minter's remaining counter.
 - **Identity / metadata** — published through a BCMR registry (`createEventTicketRegistryTemplate`).
 
 ## Commitment layout
@@ -36,6 +39,10 @@ Example — a VIP ticket for 2024-05-28T14:56:32Z, seat `g1-s123-r12-x10B`:
 │  └ eventTime 0x6655f0a0 = 1716908192
 └ tier 2 = VIP
 ```
+
+`encodeTicketCommitment()` builds this layout and `decodeTierMinterCommitment()` /
+`encodeTierMinterCommitment()` handle the separate `tier | remaining` counter used by the tier
+minter (see below).
 
 ### `seatMode` flags
 
@@ -61,6 +68,26 @@ g<gate>-s<section>-r<row>-x<seat>
 - Case is preserved (`x10B` is not `x10b`).
 - The whole text is **ignored when `seatMode` is `0`**, so producers may leave stale or padding
   bytes there; the parser discards them and reports an empty seat.
+
+`seatToLocation()` / `seatToSeatMode()` build the text and bitmask from a `VenueSeat`, and
+`validateVenueMap()` / `validateVenueSeat()` reject malformed segments, out-of-range coordinates,
+over-long locations and duplicates.
+
+### Open and zoned seating conventions
+
+A tier is either **assigned** or **open**, and the two use the location half differently:
+
+- **Assigned seating** — every ticket carries a seat pinned to the venue map. The issuer picks a
+  seat (or a run of seats) at mint time and the ticket stores the full `g…-s…-r…-x…` text.
+- **Open / zoned seating** — tickets are general admission. A tier may still declare a single
+  zone or gate, which is folded into the commitment automatically:
+  `{ kind: 'section', label: 'A' }` → `seatMode = SectionOnly`, `seat = 'sA'`;
+  `{ kind: 'gate', label: '1' }` → `seatMode = GateOnly`, `seat = 'g1'`.
+  The tier publishes its zone in the registry (below), and `zoneToSeat()` performs the fold.
+  `isTicketTierZoneValid()` enforces `[A-Za-z0-9]+` and the commitment size limit.
+
+There is no separate zone picker or seat map for open seating: the zone is derived from the tier
+configuration, so a buyer can still tell which area their ticket belongs to from the UTXO alone.
 
 ## Parsing bytecode
 
@@ -95,7 +122,7 @@ Resulting altstack, bottom first:
 - `fields`: `eventTime` (number), `seatMode` (number), `seat` (utf8).
 - `parse.bytecode`: the bytecode above.
 - `parse.types`: one entry per tier, keyed by the tier's canonical VM number hex.
-- `extensions.cashtokensStudio.t`: the template id, `1`.
+- `extensions.cashtokensStudio`: the event metadata (below).
 
 The identity itself publishes the event start in `identities[authbase][timestamp].extensions.eventTime`
 (a decimal Unix timestamp string), so a client that only has the registry can show the event date
@@ -109,6 +136,39 @@ which is encoded into the ticket's `seatMode` and `seat` fields.
 
 Default tiers are `TicketTierType.General = 1` and `TicketTierType.VIP = 2`; use `addTier()` to
 add more (types are unique and 1-byte). `tiersToNftTypes()` converts them to the `types` map.
+
+### `extensions.cashtokensStudio`
+
+All numeric values are stored as decimal strings, matching the BCMR `Extensions` shape (strings,
+one-level maps, or two-level maps of strings). `readEventMetadata()` decodes them back.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `t` | string | Template id. `'1'` marks a CashPass event ticket; `'0'` is a generic Cashtokens Studio registry. |
+| `contractVersion` | string | Contract version the event was created with, e.g. `'0.14.0'`. |
+| `seatingMode` | string | `'open'` or `'assigned'`. |
+| `totalCapacity` | string | `sellable + bufferCount`. |
+| `bufferCount` | string | Capacity held back for tiers added after publication. |
+| `waitlist` | string | `'true'` / `'false'`. |
+| `maxQuantity` | `{ [tierKey]: string }` | Per-tier ticket cap. |
+| `priceSats` | `{ [tierKey]: string }` | Per-tier price in satoshis. |
+| `zone` | `{ [tierKey]: { kind, label } }` | Optional per-tier zone/gate for open seating (`kind` is `'section'` or `'gate'`). |
+| `minterAddress` | string | Address of the tier-minter contract. |
+| `sellerAddress` | string | Address of the seller contract. |
+| `cashierAddress` | string | Address of the cashier contract. |
+| `ownerPkh` | string | Organizer public key hash, used by the seller's reclaim path. |
+
+`readEventMetadata()` returns `undefined` unless `t === '1'`, so a generic BCMR registry (no
+`t`, or `t === '0'`) is never treated as a CashPass event and ordinary minting is unaffected.
+
+### Contract versioning
+
+`CONTRACT_VERSION` (`template.ts`) is the version this build targets and is written into every
+new event as `contractVersion`. `isSupportedContractVersion()` compares **major.minor** only, so
+patch releases of a supported contract stay compatible. Minting and adding tiers are **disabled**
+(not hidden) when an event records a missing or unsupported version, so a contract change can
+never mint against stale bytecode. Generic collections carry no `contractVersion` and are never
+gated.
 
 ## API
 
@@ -148,56 +208,69 @@ collection does not use the defaults. Failures are returned as
 
 ## Contracts
 
-The on-chain side is three CashScript contracts under `contracts/`, all compiled manually
-(`pragma cashscript ^0.14.0`). No compiled artifacts are committed.
+The on-chain side is three CashScript contracts under `contracts/`. They target
+`pragma cashscript ^0.14.0` and are compiled with `cashc@0.14.0` (a devDependency) via:
+
+```bash
+yarn compile:contracts
+```
+
+which regenerates `contracts/*.json` in place.
 
 | Contract | Holds | Purpose |
 | --- | --- | --- |
-| `CashpassTicketMinter` | Minting NFT + remaining fungible supply | Mints ticket batches to the seller; burns the token at teardown. |
-| `CashpassTicketSeller` | Unsold ticket UTXOs | Sells one ticket per purchase, paying the cashier; returns leftovers to the minter. |
+| `CashpassTicketMinter` | One minting NFT per tier (`tier ‖ remaining`) | Mints ticket batches, decrementing the tier counter; the fungible supply lives in the authhead. |
+| `CashpassTicketSeller` | Unsold ticket UTXOs | Sells one ticket per purchase, paying the cashier; burns leftovers on reclaim. |
 | `CashpassCashier` | Sale proceeds | Releases the proceeds to the issuer once the event has ended. |
+
+`createCashpassContracts()` derives all three from the ticket category, the authkey category, the
+authguard locking bytecode, the owner key and the event end time. The seller takes the cashier
+locking bytecode; the minter takes the authguard locking bytecode.
 
 ### Minting
 
-`mint(ownerSig, ownerPubKey, ticketPrice, newMinterCommitment, lastSeatCommitment)` requires:
+`CashpassTicketMinter.mint(authguardInputIndex, newTierCommitment, ticketPrice, ticketRecipient)`:
 
-- the issuer's signature, the minter at input 0, and the minting NFT (`category + 0x02`);
-- the mode byte to stay the same, and in assigned-seating mode `newCursor == sha256(lastSeatCommitment)`
-  with that seat present in the batch;
-- output 0 to keep the minting NFT and the remaining supply at the contract;
-- every other output to be a ticket for the seller: plain `ticketCategory`, `tokenAmount == ticketPrice`,
-  commitment at least 8 bytes.
-
-There is no batch cap: the contract loops over `tx.outputs`. An optional final tokenless output is
-allowed for the issuer's BCH change, so the UI may fund exactly or take change.
+- Input 0 is the AuthGuard authhead (`unlockWithNft(true)`), input 1 the AuthKey NFT (pinned by
+  the AuthGuard), the active input is the tier minter, and any remaining inputs are funders.
+- Output 0 keeps the authhead guarded with the **same commitment** and the supply reduced by the
+  minted amount; output 1 returns the tier minter with `newTierCommitment`; output 2 returns the
+  AuthKey NFT; outputs 3..n are the tickets; the last output may be tokenless BCH change.
+- Every ticket must use the ticket category, carry `tokenAmount == ticketPrice`, a commitment of
+  at least 8 bytes and the **same tier byte** as the minter. The contract loops over the outputs
+  and requires `newRemaining == oldRemaining - mintedCount`, so per-tier capacity is enforced
+  on-chain. The tier minter holds no fungible supply itself.
 
 ### Selling and proceeds
 
-`buy(buyerSig, buyerPubKey)` sends the ticket's fungible amount in satoshis to the cashier
-(output 0) and the ticket, unchanged, to the buyer's P2PKH (output 1). The price therefore travels
-with the ticket, which lets tiers be priced independently. Any further outputs are the buyer's change.
+`CashpassTicketSeller.buy(recipientPkh)` sends the ticket's fungible amount in satoshis to the
+cashier (output 0) and the ticket, unchanged, to the buyer's P2PKH (output 1). The price therefore
+travels with the ticket, which lets tiers be priced independently. Any further outputs are the
+buyer's change.
 
 `CashpassCashier.withdraw(ownerSig, ownerPubKey)` is issuer-only and time-locked to `eventEndTime`;
 many cashier UTXOs can be swept into a single owner output.
 
-### Teardown
+### Reclaim (burn in place)
 
-`teardown()` is callable by anyone 10 days after the event and produces exactly two outputs:
-the token (category, commitment and amount) to `burnLockingBytecode`, and the satoshis to the issuer.
-It accepts the minting UTXO or a ticket reclaimed from the seller, one input per transaction.
-
-`CashpassTicketSeller.reclaim(ownerSig, ownerPubKey)` is issuer-only: the ticket goes back to the
-minter (output 0) and the seller's satoshis to the issuer (output 1). Reclaimed tickets are destroyed
-by the same `teardown()` sweep.
+`CashpassTicketSeller.reclaim(ownerSig, ownerPubKey)` is issuer-only. It burns the ticket **in
+place**: the NFT and its fungible amount are simply never recreated in an output, so the supply is
+destroyed, and the seller's satoshis are swept to the issuer in a single plain-BCH output. There
+is no separate teardown step and no token output to sweep afterwards.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `template.ts` | Commitment layout, bytecode, enums, fields, tiers, registry template. |
+| `template.ts` | Commitment layout, bytecode, enums, fields, tiers, registry template, contract version + gate. |
 | `parser.ts` | `parseEventTicket()` — commitment → `EventTicket` (or a typed error). |
+| `commitment.ts` | Ticket/tier-minter commitment codecs, zone helpers. |
+| `venue-map.ts` | `VenueSeat`/`VenueMap`, location text, seat modes, validation. |
+| `identity.ts` | Event-time and venue-schematics identity extensions. |
+| `contracts.ts` | CashScript contract factories (`createCashpassContracts`). |
 | `index.ts` | Barrel export. |
-| `contracts/CashpassTicketMinter.cash` | Minting, cursor tracking, teardown/burn. |
-| `contracts/CashpassTicketSeller.cash` | Ticket sales and unsold-ticket reclaim. |
+| `contracts/CashpassTicketMinter.cash` | Per-tier minting and counter. |
+| `contracts/CashpassTicketSeller.cash` | Ticket sales and burn-in-place reclaim. |
 | `contracts/CashpassCashier.cash` | Time-locked withdrawal of sale proceeds. |
+| `contracts/*.json` | Compiled artifacts (regenerate with `yarn compile:contracts`). |
 | `src/core/bcmr/parsable-nft-helpers-spec.ts` | Vitest coverage of the parsing contract. |
