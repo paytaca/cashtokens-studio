@@ -391,10 +391,15 @@ const registryWorker = {
         timestampCandidate = registryCandidate.latestRevision
       }
 
-      // Copy nfts
+      // Copy nfts from the published identity, but keep types the local snapshot added. Without
+      // this merge a new ticket tier would be dropped while bumping the registry.
       const nftTypes = registryCandidate.identities![authbase]![timestamp]?.token?.nfts?.parse?.types
       if (nftTypes) {
-        unpublishedIdentities[authbase]![timestamp]!.token!.nfts!.parse.types = nftTypes
+        const localTypes = unpublishedIdentities[authbase]![timestamp]!.token?.nfts?.parse?.types ?? {}
+        unpublishedIdentities[authbase]![timestamp]!.token!.nfts!.parse.types = {
+          ...nftTypes,
+          ...localTypes,
+        }
       }
       registryCandidate.identities![authbase]![timestampCandidate] = unpublishedIdentities[authbase]![timestamp] as IdentitySnapshot
       // Query NftRecord for this contentHash, authbase, and timestamp
