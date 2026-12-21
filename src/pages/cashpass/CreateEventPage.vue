@@ -132,6 +132,92 @@
 
                                 <div class="bg-grey-9 rounded-borders q-pa-md q-mt-lg">
                                     <div class="text-subtitle2 text-white text-weight-medium">
+                                        {{ t('cashpass.createEvent.config.title') }}
+                                    </div>
+                                    <div class="text-caption text-grey-5 q-mt-xs">
+                                        {{ t('cashpass.createEvent.config.description') }}
+                                    </div>
+
+                                    <div class="text-overline text-grey-6 q-mt-md">
+                                        {{ t('cashpass.createEvent.config.seatingMode') }}
+                                    </div>
+                                    <q-option-group v-model="seatingMode" :options="seatingModeOptions" type="radio"
+                                        inline dense />
+                                    <div class="text-caption text-grey-5 q-mt-xs">{{ seatingModeHint }}</div>
+
+                                    <div class="flex items-center justify-between q-mt-md">
+                                        <div class="text-overline text-grey-6">
+                                            {{ t('cashpass.createEvent.config.tiers') }}
+                                        </div>
+                                        <q-btn flat dense no-caps color="secondary" icon="add"
+                                            :label="t('cashpass.createEvent.config.addTier')"
+                                            :disable="tiersDraft.length >= 255" @click="addTierDraft" />
+                                    </div>
+
+                                    <q-card v-for="(tier, index) in tiersDraft" :key="tier.type" flat
+                                        class="bg-dark q-pa-md q-mt-sm rounded-borders">
+                                        <div class="row items-center q-gutter-sm">
+                                            <q-badge color="grey-8" class="text-mono">
+                                                {{ tierKey(tier.type) }}
+                                            </q-badge>
+                                            <q-input v-model="tier.name" dense outlined dark class="col"
+                                                :label="t('cashpass.createEvent.config.tierName')" />
+                                            <q-btn flat dense round icon="delete" color="negative"
+                                                :disable="tiersDraft.length <= 1"
+                                                @click="removeTierDraft(index)" />
+                                        </div>
+                                        <div class="row q-col-gutter-sm q-mt-xs">
+                                            <div class="col-12 col-sm-6">
+                                                <q-input v-model.number="tier.priceSats" type="number" min="0"
+                                                    dense outlined dark suffix="sats"
+                                                    :label="t('cashpass.createEvent.config.tierPrice')" />
+                                            </div>
+                                            <div class="col-12 col-sm-6">
+                                                <q-input v-model.number="tier.maxQuantity" type="number" min="1"
+                                                    dense outlined dark
+                                                    :label="t('cashpass.createEvent.config.tierMaxQuantity')" />
+                                            </div>
+                                        </div>
+                                        <q-input v-model="tier.description" dense outlined dark class="q-mt-xs"
+                                            :label="t('cashpass.createEvent.config.tierDescription')" />
+                                        <div v-if="seatingMode === SeatingMode.Open"
+                                            class="row q-col-gutter-sm q-mt-xs">
+                                            <div class="col-12 col-sm-6">
+                                                <q-select v-model="tier.zoneKind" :options="zoneKindOptions" dense
+                                                    outlined dark emit-value map-options
+                                                    :label="t('cashpass.createEvent.config.tierZone')" />
+                                            </div>
+                                            <div class="col-12 col-sm-6">
+                                                <q-input v-model="tier.zoneLabel" dense outlined dark
+                                                    :disable="tier.zoneKind === 'none'"
+                                                    :label="t('cashpass.createEvent.config.tierZoneLabel')"
+                                                    :hint="t('cashpass.createEvent.config.tierZoneHint')" />
+                                            </div>
+                                        </div>
+                                    </q-card>
+
+                                    <div class="row q-col-gutter-sm q-mt-md">
+                                        <div class="col-12 col-sm-6">
+                                            <q-input v-model.number="bufferCount" type="number" min="0" dense
+                                                outlined dark
+                                                :label="t('cashpass.createEvent.config.bufferCount')"
+                                                :hint="t('cashpass.createEvent.config.bufferHint')" />
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <q-input :model-value="sellableCapacity" dense outlined dark disable
+                                                :label="t('cashpass.createEvent.config.sellableCapacity')" />
+                                        </div>
+                                    </div>
+                                    <div class="row items-center q-gutter-sm q-mt-xs">
+                                        <q-input :model-value="totalCapacity" dense outlined dark disable
+                                            class="col" :label="t('cashpass.createEvent.config.totalCapacity')" />
+                                        <q-checkbox v-model="waitlist" dense color="primary"
+                                            :label="t('cashpass.createEvent.config.waitlist')" />
+                                    </div>
+                                </div>
+
+                                <div class="bg-grey-9 rounded-borders q-pa-md q-mt-md">
+                                    <div class="text-subtitle2 text-white text-weight-medium">
                                         {{ t('cashpass.createEvent.details.templateTitle') }}
                                     </div>
                                     <div class="text-caption text-grey-5 q-mt-xs">
@@ -154,16 +240,6 @@
                                             </q-item-section>
                                         </q-item>
                                     </q-list>
-
-                                    <div class="text-overline text-grey-6 q-mt-md">
-                                        {{ t('cashpass.createEvent.details.tiers') }}
-                                    </div>
-                                    <div class="row q-gutter-xs">
-                                        <q-chip v-for="tier in tiers" :key="tier.type" dense color="grey-8"
-                                            text-color="white">
-                                            {{ tier.name }}
-                                        </q-chip>
-                                    </div>
 
                                     <div class="text-overline text-grey-6 q-mt-md">
                                         {{ t('cashpass.createEvent.details.bytecode') }}
@@ -190,7 +266,8 @@
                                     {{ t('cashpass.createEvent.venue.description') }}
                                 </div>
 
-                                <div class="bg-grey-9 rounded-borders q-pa-md q-mb-md">
+                                <div v-if="seatingMode === SeatingMode.Assigned"
+                                    class="bg-grey-9 rounded-borders q-pa-md q-mb-md">
                                     <q-checkbox v-model="sequentialSeats" dense color="primary"
                                         :label="t('cashpass.createEvent.venue.sequentialSeats')"
                                         @update:model-value="onSequentialSeatsToggle" />
@@ -201,6 +278,21 @@
                                         outlined dark dense class="q-mt-sm"
                                         :label="t('cashpass.createEvent.venue.seatCount')" lazy-rules
                                         :rules="[(value: number) => (Number.isInteger(value) && value > 0) || t('cashpass.createEvent.venue.seatCountInvalid')]" />
+                                    <div v-if="sequentialSeats" class="text-caption text-grey-5 q-mt-xs">
+                                        {{ t('cashpass.createEvent.venue.sequentialSeatsPick', { available: availableSeatCount }) }}
+                                    </div>
+                                    <div v-if="sequentialSeats && !sequentialSeatsValid" class="text-negative text-caption q-mt-xs">
+                                        {{ t('cashpass.createEvent.venue.sequentialSeatsInvalid') }}
+                                    </div>
+                                </div>
+
+                                <div v-else class="bg-grey-9 rounded-borders q-pa-md q-mb-md">
+                                    <div class="text-subtitle2 text-white text-weight-medium">
+                                        {{ t('cashpass.createEvent.venue.openTitle') }}
+                                    </div>
+                                    <div class="text-caption text-grey-5 q-mt-xs">
+                                        {{ t('cashpass.createEvent.venue.openDescription') }}
+                                    </div>
                                 </div>
 
                                 <q-file ref="venueImageFileRef" v-model="venueImageFile" accept="image/*" class="hidden"
@@ -220,53 +312,60 @@
 
                                 <div v-if="venueImageDisplayUri" class="q-mt-md">
                                     <div class="text-caption text-grey-5 q-mb-xs">
-                                        {{ sequentialSeats
-                                            ? t('cashpass.createEvent.venue.sequentialSeatsPlaced')
-                                            : t('cashpass.createEvent.venue.clickToAdd') }}
+                                        {{ seatingMode === SeatingMode.Open
+                                            ? t('cashpass.createEvent.venue.openMapHint')
+                                            : sequentialSeats
+                                                ? t('cashpass.createEvent.venue.sequentialSeatsPlaced')
+                                                : t('cashpass.createEvent.venue.clickToAdd') }}
                                     </div>
-                                    <VenueMapEditor :image-src="venueImageDisplayUri" :seats="seatMarkers"
-                                        :disabled="sequentialSeats" @place="onPlaceSeat" @edit="onEditSeat" />
+                                    <VenueMapEditor :image-src="venueImageDisplayUri"
+                                        :seats="seatingMode === SeatingMode.Assigned ? seatMarkers : []"
+                                        :disabled="seatingMode === SeatingMode.Open"
+                                        @place="onPlaceSeat" @edit="onEditSeat" />
                                 </div>
                                 <div v-else class="bg-grey-9 rounded-borders q-pa-md text-center text-grey-5 q-mt-md">
                                     <q-icon name="map" size="32px" class="q-mb-xs" />
                                     <div class="text-caption">{{ t('cashpass.createEvent.venue.noImage') }}</div>
                                 </div>
 
-                                <div class="flex items-center justify-between q-mt-md">
-                                    <div class="text-subtitle2 text-white">
-                                        {{ t('cashpass.createEvent.venue.seats') }}
+                                <template v-if="seatingMode === SeatingMode.Assigned">
+                                    <div class="flex items-center justify-between q-mt-md">
+                                        <div class="text-subtitle2 text-white">
+                                            {{ t('cashpass.createEvent.venue.seats') }}
+                                        </div>
+                                        <q-btn flat dense no-caps color="secondary" icon="add"
+                                            :disable="!venueImageUri || venueImageUploading || (sequentialSeats && availableSeatCount === 0)"
+                                            :label="t('cashpass.createEvent.venue.addSeat')"
+                                            @click="onPlaceSeat({ x: 0.5, y: 0.5 })" />
                                     </div>
-                                    <q-btn flat dense no-caps color="secondary" icon="add"
-                                        :disable="!venueImageUri || venueImageUploading || sequentialSeats"
-                                        :label="t('cashpass.createEvent.venue.addSeat')" @click="onPlaceSeat({ x: 0.5, y: 0.5 })" />
-                                </div>
 
-                                <q-list v-if="seatMarkers.length > 0" dense separator class="q-mt-sm">
-                                    <q-item v-for="seat in seatMarkers" :key="seat.id">
-                                        <q-item-section avatar>
-                                            <q-icon name="event_seat" color="primary" />
-                                        </q-item-section>
-                                        <q-item-section>
-                                            <q-item-label class="text-white text-mono">
-                                                {{ seatToLocation(seat) }}
-                                            </q-item-label>
-                                            <q-item-label caption class="text-grey-5">
-                                                {{ SeatMode[seatToSeatMode(seat)] }}
-                                            </q-item-label>
-                                        </q-item-section>
-                                        <q-item-section side>
-                                            <div v-if="!sequentialSeats" class="row q-gutter-xs">
-                                                <q-btn flat dense round icon="edit" color="secondary"
-                                                    @click="onEditSeat(seat)" />
-                                                <q-btn flat dense round icon="delete" color="negative"
-                                                    @click="removeSeat(seat)" />
-                                            </div>
-                                        </q-item-section>
-                                    </q-item>
-                                </q-list>
-                                <div v-else class="text-caption text-grey-6 q-mt-sm">
-                                    {{ t('cashpass.createEvent.venue.noSeats') }}
-                                </div>
+                                    <q-list v-if="seatMarkers.length > 0" dense separator class="q-mt-sm">
+                                        <q-item v-for="seat in seatMarkers" :key="seat.id">
+                                            <q-item-section avatar>
+                                                <q-icon name="event_seat" color="primary" />
+                                            </q-item-section>
+                                            <q-item-section>
+                                                <q-item-label class="text-white text-mono">
+                                                    {{ seatToLocation(seat) }}
+                                                </q-item-label>
+                                                <q-item-label caption class="text-grey-5">
+                                                    {{ SeatMode[seatToSeatMode(seat)] }}
+                                                </q-item-label>
+                                            </q-item-section>
+                                            <q-item-section side>
+                                                <div class="row q-gutter-xs">
+                                                    <q-btn v-if="!sequentialSeats" flat dense round icon="edit"
+                                                        color="secondary" @click="onEditSeat(seat)" />
+                                                    <q-btn flat dense round icon="delete" color="negative"
+                                                        @click="removeSeat(seat)" />
+                                                </div>
+                                            </q-item-section>
+                                        </q-item>
+                                    </q-list>
+                                    <div v-else class="text-caption text-grey-6 q-mt-sm">
+                                        {{ t('cashpass.createEvent.venue.noSeats') }}
+                                    </div>
+                                </template>
 
                                 <div class="bg-grey-9 rounded-borders q-pa-md q-mt-lg">
                                     <div class="text-subtitle2 text-white text-weight-medium">
@@ -293,9 +392,49 @@
                                         </div>
                                         <div class="col-12 col-sm-6">
                                             <div class="text-caption text-grey-5">
-                                                {{ t('cashpass.createEvent.venue.seats') }}
+                                                {{ t('cashpass.createEvent.config.seatingMode') }}
                                             </div>
-                                            <div class="text-body2">{{ seatMarkers.length }}</div>
+                                            <div class="text-body2">
+                                                {{ seatingMode === SeatingMode.Assigned
+                                                    ? t('cashpass.createEvent.config.seatingAssigned')
+                                                    : t('cashpass.createEvent.config.seatingOpen') }}
+                                                <span v-if="seatingMode === SeatingMode.Assigned" class="text-grey-5">
+                                                    · {{ seatMarkers.length }} {{ t('cashpass.createEvent.venue.seats') }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <div class="text-caption text-grey-5">
+                                                {{ t('cashpass.createEvent.config.totalCapacity') }}
+                                            </div>
+                                            <div class="text-body2">
+                                                {{ totalCapacity }}
+                                                <span class="text-grey-5">
+                                                    ({{ sellableCapacity }} + {{ normalizedBuffer }})
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <div class="text-caption text-grey-5">
+                                                {{ t('cashpass.createEvent.config.waitlist') }}
+                                            </div>
+                                            <div class="text-body2">{{ waitlist ? t('cashpass.createEvent.config.yes') : t('cashpass.createEvent.config.no') }}</div>
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="text-caption text-grey-5">
+                                                {{ t('cashpass.createEvent.config.tiers') }}
+                                            </div>
+                                            <div class="row q-gutter-xs q-mt-xs">
+                                                <q-chip v-for="tier in tiersDraft" :key="tier.type" dense
+                                                    color="grey-8" text-color="white">
+                                                    {{ tier.name }} · {{ tier.priceSats }} sats ·
+                                                    {{ tier.maxQuantity }}<template
+                                                        v-if="tier.zoneKind !== 'none' && tier.zoneLabel.trim()">
+                                                        · {{ tier.zoneKind === 'gate'
+                                                            ? t('cashpass.zone.gate', { label: tier.zoneLabel.trim() })
+                                                            : t('cashpass.zone.section', { label: tier.zoneLabel.trim() }) }}</template>
+                                                </q-chip>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -319,40 +458,57 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import type { Network } from 'cashscript'
+import { binToHex, cashAddressToLockingBytecode, decodeCashAddress } from 'bitauth-libauth-v3'
+import { NFTCapability } from 'mainnet-js'
 import { useCreateTokenFlow } from 'src/composables/useCreateTokenFlow'
+import { useWalletSigner } from 'src/composables/useWalletSigner'
 import type { IdentitySnapshot } from 'src/core/bcmr/bcmr-v2.schema'
 import type { CreateBcmrOptions } from 'src/core/bcmr/registry-helpers'
 import { isReservedTokenSymbol } from 'src/core/bcmr'
-import { NFTCapability } from 'mainnet-js'
+import { createAuthguardContract } from 'src/core/authguard'
+import { MAX_VM_NUMBER } from 'src/core/constants'
+import { db } from 'src/core/client-db'
 import { uploadFile } from 'src/core/ipfs/upload-file'
 import { ipfsToGatewayUrl } from 'src/core/ipfs'
-import { db } from 'src/core/client-db'
 import {
     MAX_SEAT_TEXT_BYTES,
     SeatMode,
+    SeatingMode,
+    availableSeatNumbers,
     bytecode,
     createEventTicketRegistryTemplate,
     encodeEventHeaderCommitment,
+    encodeTierMinterCommitment,
     fields as cashpassFields,
-    generateSequentialSeats,
+    getTicketFields,
+    isTicketTierZoneValid,
+    nextTierType,
     seatToLocation,
     seatToSeatMode,
-    tiers,
+    tiers as defaultTiers,
+    tierKey,
     validateVenueMap,
     withEventTime,
     withVenueSchematics,
+    type EventSupplyMetadata,
+    type TicketTier,
+    type TicketTierZone,
     type VenueMap,
     type VenueSeat,
     type VenueSeatValidationError,
 } from 'src/core/protocols/cashpass'
+import { createCashpassContracts } from 'src/core/protocols/cashpass/contracts'
 import FormField from 'src/components/FormField.vue'
 import CopyText from 'src/components/CopyText.vue'
 import VenueMapEditor from 'src/components/cashpass/VenueMapEditor.vue'
 import SeatMarkerDialog from 'src/components/dialogs/SeatMarkerDialog.vue'
+import SeatNumberPickerDialog from 'src/components/dialogs/SeatNumberPickerDialog.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
 const router = useRouter()
+const { wallet } = useWalletSigner()
 
 const {
     authguardState,
@@ -360,6 +516,7 @@ const {
     genesisInputs,
     authKeySelected,
     tokenCategory,
+    authKeyNftCategory,
     existingVaultOptions,
     isAuthguardStepDone,
     syncWallet,
@@ -377,6 +534,37 @@ const eventName = ref('')
 const eventDescription = ref('')
 const ticketSymbol = ref('')
 const eventDateTime = ref('')
+
+const seatingMode = ref<SeatingMode>(SeatingMode.Open)
+
+/**
+ * A tier while it is being edited. The zone picker is UI-only state, so the draft keeps a `none`
+ * sentinel plus the raw label and folds them into `TicketTier.zone` only on submit.
+ */
+type TierDraft = TicketTier & {
+    zoneKind: 'none' | TicketTierZone['kind']
+    zoneLabel: string
+}
+
+const toTierDraft = (tier: TicketTier): TierDraft => ({
+    ...tier,
+    zoneKind: tier.zone?.kind ?? 'none',
+    zoneLabel: tier.zone?.label ?? '',
+})
+
+/** Folds a draft back into a tier, dropping the zone when the event assigns seats. */
+const toTicketTier = (draft: TierDraft): TicketTier => {
+    const { zoneKind, zoneLabel, ...tier } = draft
+    const label = zoneLabel.trim()
+    const zone = seatingMode.value === SeatingMode.Open && zoneKind !== 'none' && label
+        ? { kind: zoneKind, label }
+        : undefined
+    return { ...tier, zone }
+}
+
+const tiersDraft = ref<TierDraft[]>(structuredClone(defaultTiers).map(toTierDraft))
+const bufferCount = ref(0)
+const waitlist = ref(false)
 
 const authguardOptions = computed(() => [
     { label: t('cashpass.createEvent.authguard.newOption'), value: 'new' },
@@ -415,6 +603,124 @@ const eventDetailsDone = computed(() =>
     eventDateTimeRule(eventDateTime.value) === true
 )
 
+const seatingModeOptions = computed(() => [
+    { label: t('cashpass.createEvent.config.seatingOpen'), value: SeatingMode.Open },
+    { label: t('cashpass.createEvent.config.seatingAssigned'), value: SeatingMode.Assigned },
+])
+
+const seatingModeHint = computed(() =>
+    seatingMode.value === SeatingMode.Assigned
+        ? t('cashpass.createEvent.config.seatingAssignedHint')
+        : t('cashpass.createEvent.config.seatingOpenHint')
+)
+
+const zoneKindOptions = computed(() => [
+    { label: t('cashpass.createEvent.config.tierZoneNone'), value: 'none' },
+    { label: t('cashpass.createEvent.config.tierZoneSection'), value: 'section' },
+    { label: t('cashpass.createEvent.config.tierZoneGate'), value: 'gate' },
+])
+
+const tiersValid = computed(() =>
+    tiersDraft.value.length > 0 &&
+    tiersDraft.value.every((tier) =>
+        Boolean(tier.name.trim()) &&
+        Number.isInteger(tier.priceSats) &&
+        tier.priceSats >= 0 &&
+        Number.isInteger(tier.maxQuantity) &&
+        tier.maxQuantity > 0 &&
+        tier.maxQuantity <= 0xFFFFFFFF &&
+        (seatingMode.value !== SeatingMode.Open ||
+            tier.zoneKind === 'none' ||
+            isTicketTierZoneValid({ kind: tier.zoneKind, label: tier.zoneLabel }))
+    )
+)
+
+const sellableCapacity = computed(() =>
+    tiersDraft.value.reduce((total, tier) => {
+        const quantity = Number(tier.maxQuantity)
+        return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0)
+    }, 0)
+)
+
+const normalizedBuffer = computed(() =>
+    Number.isInteger(bufferCount.value) && bufferCount.value >= 0 ? bufferCount.value : 0
+)
+
+const totalCapacity = computed(() => sellableCapacity.value + normalizedBuffer.value)
+
+const addTierDraft = () => {
+    const type = nextTierType(tiersDraft.value)
+    if (type === undefined) return
+    tiersDraft.value.push({
+        type,
+        name: t('cashpass.createEvent.config.newTierName', { type }),
+        description: '',
+        fields: getTicketFields(),
+        priceSats: 0,
+        maxQuantity: 1,
+        zoneKind: 'none',
+        zoneLabel: '',
+    })
+}
+
+const removeTierDraft = (index: number) => {
+    if (tiersDraft.value.length <= 1) return
+    tiersDraft.value.splice(index, 1)
+}
+
+// Owner address for the cashier/seller contracts. The wallet's receive address is a stable
+// P2PKH, so the cashier can pay out long after the event page is closed.
+const cashpassContracts = computed(() => {
+    const category = tokenCategory.value
+    const authkeyCategory = authKeyNftCategory.value
+    const eventTime = eventTimeSeconds.value
+    const ownerAddress = wallet.value?.getDepositAddress(0)
+    if (!category || !authkeyCategory || eventTime === undefined || !ownerAddress) return undefined
+
+    const owner = decodeCashAddress(ownerAddress)
+    if (typeof owner === 'string') return undefined
+    const ownerLockingBytecode = cashAddressToLockingBytecode(ownerAddress)
+    if (typeof ownerLockingBytecode === 'string') return undefined
+
+    const network = import.meta.env.VITE_BCH_NETWORK as Network
+    const authguard = createAuthguardContract({ authkeyTokenId: authkeyCategory, network })
+
+    return createCashpassContracts({
+        ticketCategory: category,
+        authkeyCategory,
+        authguardLockingBytecode: authguard.bytecode,
+        ownerPkh: binToHex(owner.payload),
+        ownerLockingBytecode: ownerLockingBytecode.bytecode,
+        eventEndTime: eventTime,
+        network,
+    })
+})
+
+const tierMinters = computed(() => {
+    const contracts = cashpassContracts.value
+    if (!contracts) return []
+    return tiersDraft.value.map((tier) => ({
+        address: contracts.minter.address,
+        commitment: encodeTierMinterCommitment({
+            tier: tier.type,
+            remaining: tier.maxQuantity,
+        }),
+    }))
+})
+
+const eventSupply = computed<EventSupplyMetadata>(() => {
+    const ownerAddress = wallet.value?.getDepositAddress(0)
+    const owner = ownerAddress ? decodeCashAddress(ownerAddress) : undefined
+    const ownerPkh = owner && typeof owner !== 'string' ? binToHex(owner.payload) : undefined
+    return {
+        seatingMode: seatingMode.value,
+        totalCapacity: totalCapacity.value,
+        bufferCount: normalizedBuffer.value,
+        waitlist: waitlist.value,
+        ownerPkh,
+    }
+})
+
 // Venue map state
 const venueImageFile = ref<File | null>(null)
 const venueImageFileRef = ref()
@@ -425,31 +731,35 @@ const seatMarkers = ref<VenueSeat[]>([])
 const sequentialSeats = ref(false)
 const seatCount = ref(1)
 
-const sequentialSeatsValid = computed(() =>
-    !sequentialSeats.value || (Number.isInteger(seatCount.value) && seatCount.value > 0)
+const availableSeatNumbersList = computed(() =>
+    availableSeatNumbers(seatCount.value, seatMarkers.value)
 )
+const availableSeatCount = computed(() => availableSeatNumbersList.value.length)
 
-/** Replaces the markers with a numbered grid; positions spread over the venue image. */
-const applySequentialSeats = () => {
-    seatMarkers.value = generateSequentialSeats(seatCount.value)
-}
+const sequentialSeatsValid = computed(() => {
+    if (seatingMode.value === SeatingMode.Open) return seatMarkers.value.length === 0
+    if (!sequentialSeats.value) return true
+    if (!Number.isInteger(seatCount.value) || seatCount.value < 1) return false
 
+    return seatMarkers.value.every((seat) => {
+        const number = Number(seat.seat)
+        return Number.isInteger(number) && number >= 1 && number <= seatCount.value
+    })
+})
+
+// Sequential mode never auto-places markers: the issuer clicks the map and picks a number.
 const onSequentialSeatsToggle = (enabled: boolean | null) => {
-    if (enabled) {
-        if (!Number.isInteger(seatCount.value) || seatCount.value < 1) {
-            seatCount.value = Math.max(seatMarkers.value.length, 1)
-        }
-        applySequentialSeats()
-        return
+    if (!enabled) return
+    if (!Number.isInteger(seatCount.value) || seatCount.value < 1) {
+        seatCount.value = Math.max(seatMarkers.value.length, 1)
     }
-    // Leaving sequential mode drops the generated markers so hand placement starts clean.
-    seatMarkers.value = []
 }
 
-watch(seatCount, (count) => {
-    if (!sequentialSeats.value) return
-    if (!Number.isInteger(count) || count < 1) return
-    applySequentialSeats()
+watch(seatingMode, (mode) => {
+    if (mode === SeatingMode.Open) {
+        seatMarkers.value = []
+        sequentialSeats.value = false
+    }
 })
 
 const venueImageDisplayUri = computed(() => {
@@ -461,21 +771,19 @@ const venueMap = computed<VenueMap | undefined>(() => {
     if (!venueImageUri.value) return undefined
     return {
         imageUri: venueImageUri.value,
-        seats: seatMarkers.value,
+        seats: seatingMode.value === SeatingMode.Assigned ? seatMarkers.value : [],
     }
 })
 
-const venueMapReady = computed(() =>
-    !venueImageUploading.value && Boolean(validateVenueMap(venueMap.value) === undefined)
-)
-
 const canSubmit = computed(() =>
     eventDetailsDone.value &&
+    tiersValid.value &&
     !venueImageUploading.value &&
     !submitting.value &&
     sequentialSeatsValid.value &&
-    (seatMarkers.value.length === 0 || Boolean(venueImageUri.value)) &&
-    validateVenueMap(venueMap.value) === undefined
+    (seatingMode.value === SeatingMode.Open || seatMarkers.value.length === 0 || Boolean(venueImageUri.value)) &&
+    validateVenueMap(venueMap.value) === undefined &&
+    Boolean(cashpassContracts.value)
 )
 
 const seatErrorText = (error: VenueSeatValidationError) =>
@@ -505,7 +813,10 @@ const persistVenueMap = async () => {
     const category = tokenCategory.value
     if (!category) return
 
-    if (!venueImageUri.value && seatMarkers.value.length === 0) {
+    const assigned = seatingMode.value === SeatingMode.Assigned
+    const seats = assigned ? seatMarkers.value : []
+
+    if (!venueImageUri.value && seats.length === 0) {
         await db.deleteVenueMap(category)
         return
     }
@@ -514,10 +825,11 @@ const persistVenueMap = async () => {
         authbase: category,
         category,
         imageUri: venueImageUri.value,
-        seats: JSON.parse(JSON.stringify(seatMarkers.value)) as VenueSeat[],
+        seats: JSON.parse(JSON.stringify(seats)) as VenueSeat[],
         eventTime: eventTimeSeconds.value ?? 0,
-        sequentialSeats: sequentialSeats.value,
-        seatCount: seatCount.value,
+        seatingMode: seatingMode.value,
+        sequentialSeats: assigned ? sequentialSeats.value : false,
+        seatCount: assigned ? seatCount.value : 0,
     })
 }
 
@@ -528,7 +840,7 @@ const scheduleVenueSave = () => {
 }
 
 const openSeatDialog = (position?: { x: number; y: number }, seat?: VenueSeat) => {
-    if (!venueImageUri.value || sequentialSeats.value) return
+    if (!venueImageUri.value) return
 
     $q.dialog({
         component: SeatMarkerDialog,
@@ -548,10 +860,34 @@ const openSeatDialog = (position?: { x: number; y: number }, seat?: VenueSeat) =
 }
 
 const onPlaceSeat = (position: { x: number; y: number }) => {
-    openSeatDialog(position)
+    if (seatingMode.value !== SeatingMode.Assigned || !venueImageUri.value) return
+
+    if (!sequentialSeats.value) {
+        openSeatDialog(position)
+        return
+    }
+
+    const available = availableSeatNumbersList.value
+    if (available.length === 0) {
+        $q.notify({ type: 'warning', message: t('cashpass.createEvent.venue.noAvailableSeats') })
+        return
+    }
+
+    $q.dialog({
+        component: SeatNumberPickerDialog,
+        componentProps: { available },
+    }).onOk((seatNumber: string) => {
+        seatMarkers.value.push({
+            id: `seq-${seatNumber}-${Date.now()}`,
+            x: position.x,
+            y: position.y,
+            seat: seatNumber,
+        })
+    })
 }
 
 const onEditSeat = (seat: VenueSeat) => {
+    if (sequentialSeats.value) return
     openSeatDialog(undefined, seat)
 }
 
@@ -596,7 +932,11 @@ watch(venueImageFile, async (file) => {
     }
 })
 
-watch([venueImageUri, seatMarkers, eventTimeSeconds, seatCount, sequentialSeats], scheduleVenueSave, { deep: true })
+watch(
+    [venueImageUri, seatMarkers, eventTimeSeconds, seatCount, sequentialSeats, seatingMode],
+    scheduleVenueSave,
+    { deep: true }
+)
 
 watch(tokenCategory, async (category) => {
     if (!category || category === loadedAuthbase) return
@@ -610,6 +950,9 @@ watch(tokenCategory, async (category) => {
             venueImagePreview.value = ''
             venueImageFile.value = null
             venueImageUri.value = saved.imageUri
+            seatingMode.value = saved.seatingMode === SeatingMode.Assigned || saved.seats.length > 0
+                ? SeatingMode.Assigned
+                : SeatingMode.Open
             seatMarkers.value = saved.seats.map((seat) => ({ ...seat }))
             sequentialSeats.value = Boolean(saved.sequentialSeats)
             seatCount.value = saved.seatCount && saved.seatCount > 0
@@ -644,8 +987,21 @@ const buildIdentitySnapshot = (eventTime: number): IdentitySnapshot => withVenue
     uris: {},
 }, eventTime), venueImageUri.value)
 
-const buildCashpassRegistry = (options: CreateBcmrOptions) =>
-    createEventTicketRegistryTemplate({ ...options, tiers })
+const buildCashpassRegistry = (options: CreateBcmrOptions) => {
+    const contracts = cashpassContracts.value
+    if (!contracts) throw new Error('CashPass contracts are not ready')
+
+    return createEventTicketRegistryTemplate({
+        ...options,
+        tiers: tiersDraft.value.map(toTicketTier),
+        supply: {
+            ...eventSupply.value,
+            minterAddress: contracts.minter.address,
+            sellerAddress: contracts.seller.address,
+            cashierAddress: contracts.cashier.address,
+        },
+    })
+}
 
 const onCreate = async () => {
     if (!eventDetailsDone.value) {
@@ -654,14 +1010,30 @@ const onCreate = async () => {
         return
     }
 
+    if (!tiersValid.value) {
+        step.value = 3
+        $q.notify({ type: 'negative', message: t('cashpass.createEvent.error.tiersInvalid') })
+        return
+    }
+
     if (venueImageUploading.value) {
         $q.notify({ type: 'negative', message: t('cashpass.createEvent.review.uploading') })
         return
     }
 
-    if (seatMarkers.value.length > 0 && !venueImageUri.value) {
+    if (!sequentialSeatsValid.value) {
+        step.value = 4
+        $q.notify({ type: 'negative', message: t('cashpass.createEvent.venue.sequentialSeatsInvalid') })
+        return
+    }
+
+    if (seatingMode.value === SeatingMode.Assigned && seatMarkers.value.length > 0 && !venueImageUri.value) {
         $q.notify({ type: 'negative', message: t('cashpass.createEvent.error.imageRequiredForSeats') })
         return
+    }
+
+    if (seatingMode.value === SeatingMode.Open && seatMarkers.value.length > 0) {
+        seatMarkers.value = []
     }
 
     const mapError = validateVenueMap(venueMap.value)
@@ -681,18 +1053,25 @@ const onCreate = async () => {
         return
     }
 
+    if (!cashpassContracts.value || tierMinters.value.length !== tiersDraft.value.length) {
+        $q.notify({ type: 'negative', message: t('cashpass.createEvent.error.contractsUnavailable') })
+        return
+    }
+
     submitting.value = true
     try {
         await persistVenueMap()
         await submitToken({
             identitySnapshot: buildIdentitySnapshot(eventTime),
             tokenSpec: {
-                amount: 0n,
+                // Genesis mints the maximum fungible amount; capacity is enforced per tier.
+                amount: MAX_VM_NUMBER,
                 nft: {
                     capability: NFTCapability.minting,
                     commitment: encodeEventHeaderCommitment(eventTime),
                 },
             },
+            tierMinters: tierMinters.value,
             registryBuilder: buildCashpassRegistry,
             successMessage: t('cashpass.createEvent.successMessage', { name: eventName.value.trim() }),
             activityMessage: t('cashpass.createEvent.activityMessage', { name: eventName.value.trim() }),

@@ -7,9 +7,10 @@ import type { TokenDetails } from 'cashscript'
 import { importMetadataRegistry } from 'bitauth-libauth-v3'
 import type { IdentitySnapshot, Registry } from 'src/core/bcmr/bcmr-v2.schema'
 import type { CreateBcmrOptions } from 'src/core/bcmr/registry-helpers'
-import { createAuthguardContract, filterAuthKeys, getAuthguardContractAddress } from 'src/core/authguard'
+import { createAuthguardContract, filterAuthKeys, getAuthguardContractAddress, getLockedAuthheadUtxos } from 'src/core/authguard'
+import type { AuthheadId } from 'src/core/authguard'
 import { filterGenesisInputs } from 'src/core/wallet'
-import { createGenesisInput, createToken } from 'src/core/transaction'
+import { createGenesisInput, createToken, createTierMinters } from 'src/core/transaction'
 import { db } from 'src/core/client-db'
 import { DEFAULT_TOKEN_VALUE } from 'src/core/constants'
 import { uploadFile } from 'src/core/ipfs/upload-file'
@@ -35,6 +36,7 @@ import {
 
 const TASK_CREATE_REGISTRY = 'create-registry'
 const TASK_UPLOAD_REGISTRY = 'upload-registry'
+const TASK_CREATE_TIERS = 'create-tiers'
 
 export type CreateTokenFlowRegistryBuilder = (options: CreateBcmrOptions) => {
     registry: Registry
@@ -45,6 +47,11 @@ export type CreateTokenFlowSubmitOptions = {
     identitySnapshot: IdentitySnapshot
     tokenSpec: Omit<TokenDetails, 'category'>
     registryBuilder: CreateTokenFlowRegistryBuilder
+    /** Optional per-tier minting NFTs created alongside the genesis authhead. */
+    tierMinters?: {
+        address: string
+        commitment: string
+    }[]
     successMessage: string
     /** Short label recorded in the local activity feed; defaults to `successMessage`. */
     activityMessage?: string
@@ -214,6 +221,9 @@ export function useCreateTokenFlow() {
             { id: TASK_CREATE_REGISTRY, label: t('createTokenFlow.creatingRegistry') },
             { id: TASK_UPLOAD_REGISTRY, label: t('createTokenFlow.uploadingRegistry') },
             ...txTaskList,
+            ...(options.tierMinters?.length
+                ? [{ id: TASK_CREATE_TIERS, label: t('createTokenFlow.creatingTiers') }]
+                : []),
         ]
 
         startLoader(genesisTaskList, () => {
@@ -221,6 +231,7 @@ export function useCreateTokenFlow() {
         })
 
         let contentHash: string | undefined
+        let genesisBroadcast = false
 
         try {
             if (!wallet?.value?.utxos || wallet.value?.utxos?.length === 0) {
@@ -352,6 +363,7 @@ export function useCreateTokenFlow() {
                 throw broadcastError
             }
 
+            genesisBroadcast = true
             updateStep(TASK_BROADCASTING, 'done')
             await db.setRegistryPublished(authbase, contentHash)
 
@@ -378,6 +390,59 @@ export function useCreateTokenFlow() {
             await loadAuthkeys(wallet.value, true)
             triggerRef(wallet)
 
+            if (options.tierMinters?.length) {
+                updateStep(TASK_CREATE_TIERS, 'running')
+
+                // The genesis authkey sits at output 1; use the freshly scanned wallet row so the
+                // signer knows its derivation path.
+                const authkey = (authkeys.value as UtxoWithPath[]).find((utxo) =>
+                    utxo.txid === txid &&
+                    utxo.vout === 1 &&
+                    utxo.token?.category === authkeyTokenId &&
+                    utxo.token.nft?.commitment === '00'
+                )
+                if (!authkey) throw new Error(t('createTokenFlow.missingTierAuthkey'))
+
+                const authhead = (await getLockedAuthheadUtxos([authkey], `${txid}:0` as AuthheadId))[0]
+                if (!authhead) throw new Error(t('createTokenFlow.missingTierAuthhead'))
+
+                await wallet.value.sync()
+                triggerRef(wallet)
+
+                const tierRequest = createTierMinters({
+                    authhead,
+                    tierMinters: options.tierMinters,
+                    funderUtxos: (wallet.value.utxos || []) as UtxoWithPath[],
+                    changeRecipientAddress: wallet.value.getDepositAddress(0),
+                    network: import.meta.env.VITE_BCH_NETWORK as any,
+                    userPrompt: t('createTokenFlow.createTiersPrompt'),
+                })
+
+                const tierResponse = await signTransaction(tierRequest, { signal: getSignal() })
+                const [tierError, tierTxid] = await broadcastTransaction({
+                    transactionHex: tierResponse.signedTransaction,
+                    network: import.meta.env.VITE_BCH_NETWORK,
+                })
+                if (tierError) throw tierError
+
+                await liveTxStore.waitForTransactionWithFallback(tierTxid)
+                await waitForAuthheadVisible({
+                    authkeyCategory: authkeyTokenId,
+                    authheadId: `${tierTxid}:0`,
+                    network: import.meta.env.VITE_BCH_NETWORK,
+                })
+                await loadAuthkeys(wallet.value, true)
+                triggerRef(wallet)
+
+                await db.saveActivity({
+                    event: t('createTokenFlow.tiersActivity'),
+                    txid: tierTxid,
+                    status: 'success',
+                })
+
+                updateStep(TASK_CREATE_TIERS, 'done')
+            }
+
             stopLoader(1000)
 
             $q.dialog({
@@ -402,13 +467,15 @@ export function useCreateTokenFlow() {
 
             stopLoader(4000)
 
-            if (contentHash) {
+            if (contentHash && !genesisBroadcast) {
                 await db.registry.where('contentHash').equals(contentHash).delete()
             }
 
             $q.notify({
                 type: 'Error',
-                message: t('createTokenFlow.transactionError', { error: error?.message ?? error }),
+                message: genesisBroadcast
+                    ? t('createTokenFlow.tierTransactionError', { error: error?.message ?? error })
+                    : t('createTokenFlow.transactionError', { error: error?.message ?? error }),
             })
         }
     }
