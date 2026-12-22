@@ -2,10 +2,12 @@ import { computed, effectScope, ref, shallowRef, triggerRef, watch } from 'vue'
 import type { SignTransactionRequest } from '@wizardconnect/core'
 import type { WalletConnectExternalWallet } from 'src/core/wallet/wallet-connect'
 import type { WizardConnectExternalWallet } from 'src/core/wallet'
+import type { ColdConnectExternalWallet } from 'src/core/wallet/cold-connect'
 import { useWizardConnectWallet } from './useWizardConnectWallet'
 import { useWalletConnectWallet } from './useWalletConnectWallet'
+import { useColdConnectWallet } from './useColdConnectWallet'
 
-export type WalletProvider = 'wizard-connect' | 'wallet-connect'
+export type WalletProvider = 'wizard-connect' | 'wallet-connect' | 'coldconnect'
 
 /**
  * The one place that knows both connect paths exist.
@@ -18,10 +20,18 @@ export type WalletProvider = 'wizard-connect' | 'wallet-connect'
 const createWalletSigner = () => {
   const wizardConnect = useWizardConnectWallet()
   const walletConnect = useWalletConnectWallet()
+  const coldConnect = useColdConnectWallet()
 
   const activeProvider = computed<WalletProvider | undefined>(() => {
+    // Keep the existing WalletConnect/WizardConnect precedence. Cold Connect only becomes active
+    // when neither of the resident providers has a wallet or live session.
     if (walletConnect.wallet.value?.ready) return 'wallet-connect'
-    if (wizardConnect.wallet.value?.ready || wizardConnect.manager.value) return 'wizard-connect'
+    const wizardLive =
+      wizardConnect.state.value === 'connecting' ||
+      wizardConnect.state.value === 'reconnecting' ||
+      wizardConnect.state.value === 'connected'
+    if (wizardConnect.wallet.value?.ready || wizardLive) return 'wizard-connect'
+    if (coldConnect.wallet.value?.ready || coldConnect.isConnecting.value) return 'coldconnect'
     return undefined
   })
 
@@ -37,13 +47,17 @@ const createWalletSigner = () => {
    * Mirroring into our own shallowRef and re-triggering it keeps the "poke the ref" contract that
    * `triggerRef` depends on.
    */
-  const wallet = shallowRef<WizardConnectExternalWallet | WalletConnectExternalWallet>()
+  const wallet = shallowRef<
+    WizardConnectExternalWallet | WalletConnectExternalWallet | ColdConnectExternalWallet
+  >()
 
   const syncWallet = () => {
     wallet.value =
-      activeProvider.value === 'wallet-connect'
-        ? walletConnect.wallet.value
-        : wizardConnect.wallet.value
+      activeProvider.value === 'coldconnect'
+        ? coldConnect.wallet.value
+        : activeProvider.value === 'wallet-connect'
+          ? walletConnect.wallet.value
+          : wizardConnect.wallet.value
     // The instance is usually the same one, so the assignment alone would not notify subscribers.
     triggerRef(wallet)
   }
@@ -55,7 +69,11 @@ const createWalletSigner = () => {
    */
   const utxosVersion = ref(0)
   const publishUtxos = () => { utxosVersion.value = Date.now() }
-  let lastWalletInstance: WizardConnectExternalWallet | WalletConnectExternalWallet | undefined
+  let lastWalletInstance:
+    | WizardConnectExternalWallet
+    | WalletConnectExternalWallet
+    | ColdConnectExternalWallet
+    | undefined
 
   /**
    * Detached scope: a `watch()` created during the setup of whichever page happens to use this
@@ -65,7 +83,7 @@ const createWalletSigner = () => {
    */
   effectScope(true).run(() => {
     watch(
-      [wizardConnect.wallet, walletConnect.wallet, activeProvider],
+      [wizardConnect.wallet, walletConnect.wallet, coldConnect.wallet, activeProvider],
       syncWallet,
       { immediate: true, flush: 'sync' }
     )
@@ -82,27 +100,33 @@ const createWalletSigner = () => {
 
   const walletIsReady = computed(() => Boolean(wallet.value?.ready))
 
-  const walletName = computed(() =>
-    activeProvider.value === 'wallet-connect'
-      ? walletConnect.walletName.value
-      : wizardConnect.walletName.value
-  )
+  const walletName = computed(() => {
+    if (activeProvider.value === 'coldconnect') return coldConnect.walletName.value
+    if (activeProvider.value === 'wallet-connect') return walletConnect.walletName.value
+    return wizardConnect.walletName.value
+  })
 
-  const walletIcon = computed(() =>
-    activeProvider.value === 'wallet-connect'
-      ? walletConnect.walletIcon.value
-      : wizardConnect.walletIcon.value
-  )
+  const walletIcon = computed(() => {
+    if (activeProvider.value === 'coldconnect') return null
+    if (activeProvider.value === 'wallet-connect') return walletConnect.walletIcon.value
+    return wizardConnect.walletIcon.value
+  })
 
-  const isConnecting = computed(() =>
-    activeProvider.value !== 'wallet-connect' &&
-    (wizardConnect.state.value === 'connecting' || wizardConnect.state.value === 'reconnecting')
-  )
+  const isConnecting = computed(() => {
+    if (activeProvider.value === 'coldconnect') return coldConnect.isConnecting.value
+    return (
+      activeProvider.value !== 'wallet-connect' &&
+      (wizardConnect.state.value === 'connecting' || wizardConnect.state.value === 'reconnecting')
+    )
+  })
 
   const signTransaction = async (
     request: SignTransactionRequest,
     options?: { signal?: AbortSignal }
   ) => {
+    if (activeProvider.value === 'coldconnect') {
+      return coldConnect.signTransaction(request, options)
+    }
     if (activeProvider.value === 'wallet-connect') {
       return walletConnect.signTransaction(request, options)
     }
@@ -113,6 +137,7 @@ const createWalletSigner = () => {
   }
 
   const disconnect = async () => {
+    if (activeProvider.value === 'coldconnect') return coldConnect.disconnect()
     if (activeProvider.value === 'wallet-connect') return walletConnect.disconnect()
     return wizardConnect.disconnect()
   }
