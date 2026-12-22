@@ -1,5 +1,23 @@
 <template>
   <router-view />
+  <ColdConnectSigningDialog
+    :show="coldSigningShow"
+    :phase="coldDialogPhase"
+    :psbt-base64="coldPsbtBase64"
+    :summary="coldSummary"
+    :descriptor="coldDescriptor"
+    :scan-progress="coldScanProgress"
+    :partial-info="coldPartialInfo"
+    :partial-psbt-base64="coldPartialPsbtBase64"
+    :error-info="coldErrorInfo"
+    @update:show="onColdDialogShow"
+    @cancel="coldConnectWallet.cancelSigning"
+    @scan-signed="coldConnectWallet.beginScanning"
+    @back-to-qr="coldConnectWallet.backToQr"
+    @frame-detected="coldConnectWallet.handleScanFrame"
+    @paste-payload="coldConnectWallet.handlePastedPayload"
+    @retry-scan="coldConnectWallet.retryScan"
+  />
 </template>
 
 <script setup lang="ts">
@@ -7,6 +25,10 @@ import { watch, provide, ref, onMounted } from 'vue';
 import { useWizardConnectWallet } from './composables/useWizardConnectWallet';
 import { useWalletSigner } from './composables/useWalletSigner';
 import { isWalletConnectEnabled, useWalletConnectWallet } from './composables/useWalletConnectWallet';
+import { useColdConnectWallet } from './composables/useColdConnectWallet';
+import ColdConnectSigningDialog from './components/cold-connect/ColdConnectSigningDialog.vue';
+import { useWalletStore } from './stores/wallet';
+import { Notify } from 'quasar';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthguardStore } from './stores/authguard';
 import { UtxoWithAuthKey } from './core/types';
@@ -25,6 +47,20 @@ const { state, manager, connect } = wizardConnectWallet;
 const walletSigner = useWalletSigner();
 const { wallet, walletIsReady } = walletSigner;
 const { restore: restoreWalletConnect } = useWalletConnectWallet();
+const coldConnectWallet = useColdConnectWallet();
+const { restore: restoreColdConnect } = coldConnectWallet;
+const {
+  dialogShow: coldSigningShow,
+  dialogPhase: coldDialogPhase,
+  activePsbtBase64: coldPsbtBase64,
+  activeSummary: coldSummary,
+  activeDescriptor: coldDescriptor,
+  scanProgress: coldScanProgress,
+  partialInfo: coldPartialInfo,
+  partialPsbtBase64: coldPartialPsbtBase64,
+  errorInfo: coldErrorInfo,
+} = coldConnectWallet;
+const walletStore = useWalletStore();
 
 const authguardStore = useAuthguardStore();
 const { setActiveAuthhead, loadAuthhead, loadAuthkeys, loadAuthheads, reconcileActiveAuthhead } =
@@ -39,6 +75,11 @@ provide('walletSigner', walletSigner);
  * for it, otherwise a restored WalletConnect session would be bounced to the index page on load.
  */
 const walletConnectRestoreDone = ref(!isWalletConnectEnabled());
+const coldConnectRestoreDone = ref(false);
+
+const onColdDialogShow = (show: boolean) => {
+  if (!show) coldConnectWallet.closeSigningDialog();
+};
 
 const route = useRoute();
 const router = useRouter();
@@ -107,10 +148,11 @@ watch(
  * a queued watcher would otherwise push '/' after that replace and lose the deep link.
  */
 watch(
-  () => [state.value, walletConnectRestoreDone.value, walletSigner.activeProvider.value] as const,
+  () => [state.value, walletConnectRestoreDone.value, coldConnectRestoreDone.value, walletSigner.activeProvider.value] as const,
   () => {
-    if (!walletConnectRestoreDone.value) return;
+    if (!walletConnectRestoreDone.value || !coldConnectRestoreDone.value) return;
     if (walletSigner.activeProvider.value === 'wallet-connect') return;
+    if (walletSigner.activeProvider.value === 'coldconnect') return;
     if (
       state.value === 'disconnected' ||
       (state.value === 'idle' && !Boolean(manager.value))
@@ -121,6 +163,15 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 
+watch(
+  () => walletSigner.activeProvider.value,
+  (provider) => {
+    if (provider === 'wallet-connect') walletStore.setConnectionType('walletconnect');
+    else if (provider === 'wizard-connect') walletStore.setConnectionType('wizardconnect');
+  },
+  { flush: 'sync' }
+);
+
 onMounted(async () => {
   // Re-attach to a WalletConnect session the wallet still remembers. Runs here (not during setup)
   // because it touches localStorage and the relay.
@@ -129,6 +180,16 @@ onMounted(async () => {
   } finally {
     walletConnectRestoreDone.value = true;
   }
+
+  if (!walletSigner.activeProvider.value) {
+    try {
+      await restoreColdConnect();
+    } catch (error) {
+      console.error('Cold Connect restore failed:', error);
+      Notify.create({ type: 'negative', message: t('coldConnect.restoreFailed') });
+    }
+  }
+  coldConnectRestoreDone.value = true;
 
   if (process.env.CLIENT) {
     const [navigation] = performance.getEntriesByType('navigation');

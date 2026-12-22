@@ -160,7 +160,7 @@
           </div>
 
           <!-- WizardConnect connection information -->
-          <div v-if="activeProvider !== 'wallet-connect'" class="col-12 col-md-5">
+          <div v-if="activeProvider === 'wizard-connect'" class="col-12 col-md-5">
             <q-card flat class="dashboard-section-card">
               <q-card-section>
                 <div class="row items-center no-wrap q-gutter-sm">
@@ -543,6 +543,7 @@ function pathLabel(name: string): string {
   if (name === 'receive') return t('dashboard.wallet.receivePath')
   if (name === 'change') return t('dashboard.wallet.changePath')
   if (name === 'defi') return t('dashboard.wallet.defiPath')
+  if (name.startsWith('signer-')) return t('coldConnect.signerLabel', { number: name.slice(7) })
   return name
 }
 

@@ -79,6 +79,27 @@
           </q-card-section>
         </q-card>
 
+        <q-card class="connect-card connect-card--action q-mt-md" role="button" tabindex="0"
+          @click="onConnectCold" @keydown.enter="onConnectCold" @keydown.space.prevent="onConnectCold">
+          <q-card-section class="row items-center no-wrap q-pa-md q-pa-sm-lg">
+            <div class="connect-icon">
+              <q-img src="/images/paytaca_cold_logo.png" fit="contain" class="connect-icon-img" />
+            </div>
+            <div class="col q-ml-md">
+              <div class="text-subtitle1 text-weight-bold text-white">
+                {{ t('index.connect.coldConnect.title') }}
+              </div>
+              <div class="text-caption text-grey-5 q-mt-xs">
+                {{ coldConnecting
+                  ? t('index.connect.coldConnect.connecting')
+                  : t('index.connect.coldConnect.subtitle') }}
+              </div>
+              <q-linear-progress v-if="coldConnecting" indeterminate rounded color="primary" track-color="dark"
+                class="q-mt-sm" style="height: 4px" />
+            </div>
+          </q-card-section>
+        </q-card>
+
         <div v-if="!walletIsReady" class="text-center q-mt-md">
           <q-btn flat dense no-caps color="grey-5" icon="help_outline" :label="t('help.needHelp')"
             to="/help/introduction" />
@@ -136,11 +157,22 @@
       :title="t('index.connect.wizardConnect.title')" :subtitle="t('index.connect.wizardConnect.qrSubtitle')"
       :copy-label="t('index.connect.wizardConnect.copyUri')" :qr-copy-label="t('index.connect.wizardConnect.copyQr')"
       @update:show="onQRUpdateShow" />
+
+    <ColdConnectImportDialog
+      :show="coldImportShow"
+      :busy="coldImportBusy"
+      :preview="coldImportPreview"
+      :preview-error="coldImportPreviewError"
+      :error-info="coldImportError"
+      @update:show="onColdImportShow"
+      @text-change="onColdTextChange"
+      @submit="onColdSubmit"
+    />
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -148,6 +180,10 @@ import { WIZARDCONNECT_LOGO, WizardConnectQRDialog } from 'wizardconnect-vue';
 import { useWizardConnectWallet } from 'src/composables/useWizardConnectWallet';
 import { useWalletSigner } from 'src/composables/useWalletSigner';
 import { useWalletConnectWallet } from 'src/composables/useWalletConnectWallet';
+import { useColdConnectWallet } from 'src/composables/useColdConnectWallet';
+import ColdConnectImportDialog from 'src/components/cold-connect/ColdConnectImportDialog.vue';
+import { ColdConnectError, type ColdConnectDescriptor } from 'src/core/cold-connect';
+import type { ColdConnectUiError } from 'src/composables/useColdConnectWallet';
 
 const { t } = useI18n();
 const $q = useQuasar();
@@ -163,6 +199,14 @@ const {
   state: walletConnectState,
   connect: connectWalletConnect,
 } = useWalletConnectWallet();
+const coldConnect = useColdConnectWallet();
+const coldConnecting = coldConnect.isConnecting;
+
+const coldImportShow = ref(false);
+const coldImportBusy = ref(false);
+const coldImportPreview = ref<ColdConnectDescriptor | null>(null);
+const coldImportPreviewError = ref<ColdConnectUiError | null>(null);
+const coldImportError = ref<ColdConnectUiError | null>(null);
 
 const bannerSize = computed(() => {
   if ($q.screen.lt.sm) {
@@ -222,6 +266,55 @@ const onWalletConnect = async () => {
       type: 'negative',
       message: `${t('index.connect.walletConnect.failed')}: ${error instanceof Error ? error.message : String(error)}`,
     });
+  }
+};
+
+const onConnectCold = () => {
+  if (coldConnecting.value || walletIsReady.value) return;
+  coldImportPreview.value = null;
+  coldImportPreviewError.value = null;
+  coldImportError.value = null;
+  coldImportShow.value = true;
+};
+
+const onColdImportShow = (show: boolean) => {
+  coldImportShow.value = show;
+};
+
+const onColdTextChange = (raw: string) => {
+  coldImportError.value = null;
+  if (!raw.trim()) {
+    coldImportPreview.value = null;
+    coldImportPreviewError.value = null;
+    return;
+  }
+  const result = coldConnect.inspectInput(raw);
+  if (result.success) {
+    coldImportPreview.value = result.value;
+    coldImportPreviewError.value = null;
+  } else {
+    coldImportPreview.value = null;
+    coldImportPreviewError.value = { code: result.code, detail: result.detail };
+  }
+};
+
+const onColdSubmit = async (raw: string) => {
+  coldImportBusy.value = true;
+  coldImportError.value = null;
+  try {
+    await coldConnect.connectFromDescriptor(raw);
+    coldImportShow.value = false;
+  } catch (error) {
+    if (error instanceof ColdConnectError) {
+      coldImportError.value = { code: error.code, detail: error.detail };
+    } else {
+      coldImportError.value = {
+        code: 'unknown_error',
+        detail: error instanceof Error ? error.message : String(error)
+      };
+    }
+  } finally {
+    coldImportBusy.value = false;
   }
 };
 
