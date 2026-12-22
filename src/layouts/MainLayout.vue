@@ -41,7 +41,8 @@
                 <q-avatar rounded size="md" :class="{
                   pulse: isConnecting,
                 }">
-                  <q-img v-if="walletIcon" :src="walletIcon"></q-img>
+                  <q-img v-if="activeProvider === 'coldconnect'" src="/images/paytaca_cold_logo.png" fit="contain" />
+                  <q-img v-else-if="walletIcon" :src="walletIcon"></q-img>
                   <q-img v-else :src="WIZARDCONNECT_LOGO"></q-img>
                 </q-avatar>
               </template>
@@ -76,7 +77,9 @@
           <div class="col-12 text-center">
             <q-btn to="/" size="2em" flat color="primary">
               <q-avatar v-if="route.name === 'dashboard'" size="3em">
-                <q-img src="/images/cts_icon.png"></q-img>
+                <q-img :src="activeProvider === 'coldconnect'
+                  ? '/images/cts_icon_cold.png'
+                  : '/images/cts_icon.png'"></q-img>
               </q-avatar>
               <q-avatar v-else size="4em">
                 <q-img :src="`https://api.dicebear.com/10.x/voxel-art/svg?tags=animation&seed=${avatar}`"></q-img>
@@ -131,7 +134,7 @@ const showHeaderLogo = computed(() => $q.screen.gt.xs);
 // WizardConnect's own state/manager still drive its QR route and connecting pulse; everything the
 // header shows about the connected wallet comes from the provider-agnostic signer.
 const { state, manager, walletEverReady } = inject('wizardConnectWallet') as any;
-const { wallet, walletIsReady, walletName, walletIcon, isConnecting, disconnect } =
+const { wallet, walletIsReady, walletName, walletIcon, activeProvider, isConnecting, disconnect } =
   inject('walletSigner') as any;
 
 const showAppChrome = computed(
