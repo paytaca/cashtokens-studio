@@ -18,7 +18,7 @@ export interface ExternalWallet {
 
     getBalance(): Promise<bigint|undefined>
     getUtxos(options?: { sync?: boolean }): Promise<UtxoWithPath[] | Utxo[]>
-    getWalletType(): 'wizard-connect'|'wallet-connect'
+    getWalletType(): 'wizard-connect'|'wallet-connect'|'coldconnect'
     getGenesisInputUtxos(): Promise<UtxoWithPath[]|Utxo[]>
     /**
      * Returns address connected address or address at index 0 if index is not specified

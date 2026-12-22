@@ -17,3 +17,6 @@ export const wizardConnectCacheId = (receiveXpub: string) => `ctswz${digest(rece
 
 /** WalletConnect: a session only carries a single address, so that address is the identity. */
 export const walletConnectCacheId = (address: string) => `ctswc${digest(address)}`
+
+/** Paytaca Cold Connect: identity is the descriptor (xpubs, fingerprint and origin paths). */
+export const coldConnectCacheId = (descriptor: string) => `ctsc${digest(descriptor)}`

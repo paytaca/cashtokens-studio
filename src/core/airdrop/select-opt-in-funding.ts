@@ -3,7 +3,7 @@ import { UtxoWithPath } from '../types'
 
 export type SelectOptInFundingParams = {
     walletUtxos: UtxoWithPath[],
-    walletType: 'wizard-connect' | 'wallet-connect',
+    walletType: 'wizard-connect' | 'wallet-connect' | 'coldconnect',
     /** Used when no receive-branch UTXO exists, so the UI can still show where to send BCH. */
     defaultRecipientAddress: string,
 }
