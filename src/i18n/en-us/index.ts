@@ -381,6 +381,18 @@ export default {
       subtitle: 'Your wallet is ready. Head to the dashboard to manage your tokens.',
       action: 'Open dashboard',
     },
+    create: {
+      title: 'Create Token',
+      subtitle: 'Choose what you want to create',
+    },
+    createFungible: {
+      title: 'Create Fungible Token',
+      caption: 'Issue a fungible token with custom supply and decimals',
+    },
+    createNft: {
+      title: 'Create NFT',
+      caption: 'Create a unique non-fungible token with its own identity',
+    },
     connect: {
       eyebrow: 'Get started',
       title: 'Connect Wallet',

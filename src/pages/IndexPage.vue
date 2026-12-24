@@ -11,7 +11,7 @@
       <div class="row items-center q-col-gutter-xl">
 
         <!-- Hero panel (desktop only) -->
-        <div class="col-12 col-md-6 gt-sm">
+        <div v-if="showHeroPanel" class="col-12 col-md-6 gt-sm">
           <div class="hero-panel relative-position overflow-hidden">
             <div class="hero-texture absolute-full" aria-hidden="true" />
             <div class="hero-glow" aria-hidden="true" />
@@ -48,7 +48,7 @@
           <div class="connect-column column q-gutter-md">
 
             <!-- Compact logo when the hero panel is hidden -->
-            <div v-if="$q.screen.lt.md" class="column items-center q-mb-md">
+            <div v-if="!showHeroPanel" class="column items-center q-mb-md">
               <q-img src="/images/cts_transparent.png" class="mobile-logo" alt="CashTokens Studio" />
             </div>
 
@@ -147,17 +147,47 @@
             </template>
 
             <!-- Connected state -->
-            <q-card v-else class="connect-card connect-card--primary">
-              <q-card-section class="column items-start q-pa-lg">
-                <div class="connect-icon connect-icon--primary">
-                  <q-icon name="check_circle" size="30px" color="primary" />
+            <template v-else>
+              <q-card class="connect-card connect-card--primary">
+                <q-card-section class="column items-start q-pa-lg">
+                  <div class="connect-icon connect-icon--primary">
+                    <q-icon name="check_circle" size="30px" color="primary" />
+                  </div>
+                  <div class="text-h6 text-weight-bold q-mt-md">{{ t('index.connected.title') }}</div>
+                  <!-- <div class="text-body2 text-grey-5 q-mt-xs">{{ t('index.connected.subtitle') }}</div> -->
+                  <q-chip v-if="coldConvertedFromXpub" dense outline color="warning" text-color="warning"
+                    icon="warning_amber" class="q-mt-sm">
+                    {{ t('coldConnect.status.convertedFromMainnetXpub') }}
+                  </q-chip>
+                  <q-btn unelevated no-caps icon="dashboard" :label="t('index.connected.action')"
+                    :to="{ name: 'dashboard' }" class="q-mt-md" />
+                </q-card-section>
+              </q-card>
+
+              <div class="q-mt-sm">
+                <div class="section-eyebrow text-overline text-primary text-weight-medium">
+                  {{ t('index.create.title') }}
                 </div>
-                <div class="text-h6 text-weight-bold q-mt-md">{{ t('index.connected.title') }}</div>
-                <div class="text-body2 text-grey-5 q-mt-xs">{{ t('index.connected.subtitle') }}</div>
-                <q-btn unelevated no-caps color="primary" text-color="white" icon="dashboard"
-                  :label="t('index.connected.action')" :to="{ name: 'dashboard' }" class="q-mt-md" />
-              </q-card-section>
-            </q-card>
+                <div class="text-h6 text-weight-bold">{{ t('index.create.subtitle') }}</div>
+              </div>
+
+              <div class="column q-gutter-sm">
+                <q-card v-for="card in featureCards" :key="card.name" v-ripple class="connect-card feature-card"
+                  role="button" tabindex="0" @click="onFeatureCardClick(card)" @keydown.enter="onFeatureCardClick(card)"
+                  @keydown.space.prevent="onFeatureCardClick(card)">
+                  <q-card-section class="row items-center no-wrap q-pa-md">
+                    <div class="connect-icon feature-graphic" :class="`graphic-${card.name}`">
+                      <q-icon :name="card.icon" size="28px" />
+                    </div>
+                    <div class="col q-ml-md" style="min-width: 0">
+                      <div class="text-subtitle1 text-weight-bold text-white">{{ card.title }}</div>
+                      <div class="text-caption text-grey-5 q-mt-xs">{{ card.caption }}</div>
+                    </div>
+                    <q-icon name="arrow_forward" size="20px" color="grey-6" class="connect-arrow q-ml-md" />
+                  </q-card-section>
+                </q-card>
+              </div>
+            </template>
 
           </div>
         </div>
@@ -179,6 +209,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { WIZARDCONNECT_LOGO, WizardConnectQRDialog } from 'wizardconnect-vue';
 import { useWizardConnectWallet } from 'src/composables/useWizardConnectWallet';
@@ -191,6 +222,7 @@ import type { ColdConnectUiError } from 'src/composables/useColdConnectWallet';
 
 const { t } = useI18n();
 const $q = useQuasar();
+const router = useRouter();
 
 $q.dark.set(true);
 
@@ -204,6 +236,9 @@ const {
 } = useWalletConnectWallet();
 const coldConnect = useColdConnectWallet();
 const coldConnecting = coldConnect.isConnecting;
+const coldConvertedFromXpub = computed(
+  () => coldConnect.activeDescriptor.value?.convertedFromMainnetXpub === true
+);
 
 const coldImportShow = ref(false);
 const coldImportBusy = ref(false);
@@ -230,6 +265,30 @@ const heroHighlights = computed(() => [
   { icon: 'art_track', label: t('index.hero.highlights.nft') },
   { icon: 'verified_user', label: t('index.hero.highlights.authguard') },
 ]);
+
+const showHeroPanel = computed(() => $q.screen.gt.sm);
+
+const featureCards = computed(() => [
+  {
+    name: 'fungible',
+    icon: 'payments',
+    title: t('index.createFungible.title'),
+    caption: t('index.createFungible.caption'),
+    query: { type: 'Fungible' },
+  },
+  {
+    name: 'nft',
+    icon: 'art_track',
+    title: t('index.createNft.title'),
+    caption: t('index.createNft.caption'),
+    query: { type: 'NonFungible' },
+  },
+]);
+
+const onFeatureCardClick = (card: { query: Record<string, string> }) => {
+  if (!walletIsReady.value) return;
+  router.push({ name: 'create-token', query: card.query });
+};
 
 const onConnect = () => {
   if (isConnecting.value || walletIsReady.value) return;
@@ -590,6 +649,32 @@ const onQRUpdateShow = (val: boolean) => {
 .connect-card:not(.connect-card--busy):hover .connect-arrow {
   color: #fff;
   transform: translateX(3px);
+}
+
+.feature-card {
+  cursor: pointer;
+}
+
+.graphic-fungible {
+  color: #81c784;
+  background: rgba(129, 199, 132, 0.12);
+  border-color: rgba(129, 199, 132, 0.28);
+}
+
+.graphic-nft {
+  color: #64b5f6;
+  background: rgba(100, 181, 246, 0.12);
+  border-color: rgba(100, 181, 246, 0.28);
+}
+
+.connect-card:not(.connect-card--busy):hover .graphic-fungible {
+  background: rgba(129, 199, 132, 0.2);
+  border-color: rgba(129, 199, 132, 0.4);
+}
+
+.connect-card:not(.connect-card--busy):hover .graphic-nft {
+  background: rgba(100, 181, 246, 0.2);
+  border-color: rgba(100, 181, 246, 0.4);
 }
 
 /* -------------------------------------------------------------------------- */
