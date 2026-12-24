@@ -4,12 +4,14 @@ import { Buffer } from 'buffer'
 import {
   base64ToBin,
   binToHex,
+  decodeHdPublicKey,
   deriveHdPath,
   deriveHdPathRelative,
   deriveHdPrivateNodeFromSeed,
   deriveHdPrivateNodeIdentifier,
   deriveHdPublicNode,
   encodeHdPublicKey,
+  encodeHdPublicKeyPayload,
   encodeTokenPrefix,
   encodeTransaction,
   generateSigningSerializationBch,
@@ -27,6 +29,8 @@ import {
   PsbtUrCollector,
   UrTextCollector,
   buildPsbtV145,
+  convertDescriptorXpubsToTpub,
+  convertXpubToTpub,
   createPsbtUrEncoder,
   decodePsbtPayload,
   descriptorChecksum,
@@ -225,6 +229,147 @@ describe('Cold Connect descriptors', () => {
     const derived = deriveDescriptorAddress(multisig, 0, 0)
     expect(derived.address.startsWith('bitcoincash:p')).toBe(true)
     expect(derived.redeemScript?.length).toBeGreaterThan(0)
+  })
+
+  it('converts a mainnet xpub to tpub without changing the node data', () => {
+    const signer = makeSigner(6)
+    const converted = convertXpubToTpub(signer.xpub)
+    expect(converted.success).toBe(true)
+    if (!converted.success) return
+    expect(converted.value.startsWith('tpub')).toBe(true)
+    expect(convertXpubToTpub(signer.xpub)).toEqual(converted)
+
+    const original = decodeHdPublicKey(signer.xpub)
+    const result = decodeHdPublicKey(converted.value)
+    if (typeof original === 'string' || typeof result === 'string') {
+      throw new Error(typeof original === 'string' ? original : result)
+    }
+    expect(original.network).toBe('mainnet')
+    expect(result.network).toBe('testnet')
+    expect(binToHex(encodeHdPublicKeyPayload(result).slice(4))).toBe(
+      binToHex(encodeHdPublicKeyPayload(original).slice(4))
+    )
+
+    const tampered = `${signer.xpub.slice(0, -1)}${signer.xpub.endsWith('1') ? '2' : '1'}`
+    const badChecksum = convertXpubToTpub(tampered)
+    expect(badChecksum.success).toBe(false)
+    if (!badChecksum.success) expect(badChecksum.code).toBe('invalid_xpub')
+
+    const testnetSigner = makeSigner(7, 'testnet')
+    const notMainnet = convertXpubToTpub(testnetSigner.xpub)
+    expect(notMainnet.success).toBe(false)
+    if (!notMainnet.success) expect(notMainnet.code).toBe('invalid_xpub')
+  })
+
+  it('converts single-sig BSMS on chipnet only with explicit opt-in', () => {
+    const signer = makeSigner(8)
+    const body = pkhDescriptorBody(signer)
+    const first = deriveDescriptorAddress(parseDescriptor(body), 0, 0)
+    const bsms = [
+      'BSMS 1.0',
+      `${body}#${descriptorChecksum(body)}`,
+      '/0/*,/1/*',
+      first.address
+    ].join('\n')
+
+    const strict = parseColdConnectDescriptor(bsms, { expectedNetwork: 'chipnet' })
+    expect(strict.success).toBe(false)
+    if (!strict.success) expect(strict.code).toBe('network_mismatch')
+
+    const converted = parseColdConnectDescriptor(bsms, {
+      expectedNetwork: 'chipnet',
+      convertMainnetXpubToTestnet: true
+    })
+    expect(converted.success).toBe(true)
+    if (!converted.success) return
+    expect(converted.value.network).toBe('chipnet')
+    expect(converted.value.convertedFromMainnetXpub).toBe(true)
+    expect(converted.value.signers[0]?.xpub.startsWith('tpub')).toBe(true)
+    expect(converted.value.signers[0]?.masterFingerprint).toBe(signer.fingerprint)
+    expect(converted.value.signers[0]?.path).toBe("m/44'/145'/0'")
+    expect(converted.value.raw).not.toContain(signer.xpub)
+    expect(converted.value.raw).toContain(converted.value.signers[0]!.xpub)
+    expect(converted.value.checksumValid).toBe(true)
+    expect(deriveDescriptorAddress(converted.value, 0, 0).address.startsWith('bchtest:')).toBe(true)
+
+    const restored = parseColdConnectDescriptor(converted.value.raw, { expectedNetwork: 'chipnet' })
+    expect(restored.success).toBe(true)
+    if (!restored.success) return
+    expect(restored.value.signers[0]?.xpub).toBe(converted.value.signers[0]?.xpub)
+    expect(restored.value.convertedFromMainnetXpub).toBeUndefined()
+
+    const mainnet = parseColdConnectDescriptor(`${body}#${descriptorChecksum(body)}`, {
+      expectedNetwork: 'mainnet',
+      convertMainnetXpubToTestnet: true
+    })
+    expect(mainnet.success).toBe(true)
+    if (mainnet.success) expect(mainnet.value.convertedFromMainnetXpub).toBeUndefined()
+  })
+
+  it('converts all mainnet keys in multisig descriptors and recomputes the checksum', () => {
+    const signers = [makeSigner(9), makeSigner(10)]
+    const body = multisigDescriptorBody(signers, 2)
+    const first = deriveDescriptorAddress(parseDescriptor(body), 0, 0)
+    const bsms = [
+      'BSMS 1.0',
+      `${body}#${descriptorChecksum(body)}`,
+      '/0/*,/1/*',
+      first.address
+    ].join('\n')
+
+    const direct = convertDescriptorXpubsToTpub(bsms)
+    expect(direct.success).toBe(true)
+    if (!direct.success) return
+    expect(direct.value.converted).toBe(2)
+    expect(direct.value.text).toContain(`[${signers[0]!.fingerprint}/44'/145'/0']tpub`)
+    expect(direct.value.text).toContain(`[${signers[1]!.fingerprint}/44'/145'/0']tpub`)
+    expect(direct.value.text).not.toContain('xpub')
+
+    const parsed = parseColdConnectDescriptor(direct.value.text, { expectedNetwork: 'chipnet' })
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+    expect(parsed.value.scriptType).toBe('sh-multisig')
+    expect(parsed.value.threshold).toBe(2)
+    expect(parsed.value.signers).toHaveLength(2)
+    expect(parsed.value.signers.every((signer) => signer.xpub.startsWith('tpub'))).toBe(true)
+    expect(parsed.value.signers.map((signer) => signer.masterFingerprint)).toEqual(
+      signers.map((signer) => signer.fingerprint)
+    )
+    expect(parsed.value.checksumValid).toBe(true)
+    expect(deriveDescriptorAddress(parsed.value, 0, 0).address.startsWith('bchtest:p')).toBe(true)
+
+    const converted = parseColdConnectDescriptor(bsms, {
+      expectedNetwork: 'chipnet',
+      convertMainnetXpubToTestnet: true
+    })
+    expect(converted.success).toBe(true)
+    if (converted.success) {
+      expect(converted.value.convertedFromMainnetXpub).toBe(true)
+      expect(converted.value.signers.every((signer) => signer.xpub.startsWith('tpub'))).toBe(true)
+    }
+  })
+
+  it('keeps tpub descriptors valid on chipnet and invalid on mainnet', () => {
+    const signer = makeSigner(11, 'testnet')
+    const body = pkhDescriptorBody(signer)
+    const descriptor = `${body}#${descriptorChecksum(body)}`
+
+    const chipnet = parseColdConnectDescriptor(descriptor, {
+      expectedNetwork: 'chipnet',
+      convertMainnetXpubToTestnet: true
+    })
+    expect(chipnet.success).toBe(true)
+    if (chipnet.success) {
+      expect(chipnet.value.signers[0]?.xpub).toBe(signer.xpub)
+      expect(chipnet.value.convertedFromMainnetXpub).toBeUndefined()
+    }
+
+    const mainnet = parseColdConnectDescriptor(descriptor, {
+      expectedNetwork: 'mainnet',
+      convertMainnetXpubToTestnet: true
+    })
+    expect(mainnet.success).toBe(false)
+    if (!mainnet.success) expect(mainnet.code).toBe('network_mismatch')
   })
 })
 

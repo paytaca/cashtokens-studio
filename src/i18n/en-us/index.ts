@@ -962,6 +962,9 @@ export default {
     walletName: 'Paytaca Cold Connect',
     restoreFailed: 'Could not restore the Paytaca Cold Connect wallet',
     signerLabel: 'Co-signer {number}',
+    status: {
+      convertedFromMainnetXpub: 'Converted from mainnet xpub',
+    },
     networks: {
       mainnet: 'Mainnet',
       testnet: 'Testnet',
@@ -1004,6 +1007,20 @@ export default {
         pkh: 'Single-key P2PKH',
         multi: 'Multisig P2SH',
         sortedMulti: 'Sorted multisig P2SH',
+      },
+      xpubWarning: {
+        title: 'Mainnet Extended Public Key (xpub) Detected on Chipnet',
+        body: 'The imported BSMS descriptor contains a <strong>mainnet xpub</strong> while the app is connected to <strong>Chipnet (testnet)</strong>.',
+        conversion:
+          'Continuing will convert the xpub to a testnet <strong>tpub</strong> by replacing the mainnet BIP32 version bytes <code>0x0488b21e</code> with testnet <code>0x043587cf</code> and recalculating the Base58Check checksum, so Chipnet (<code>bchtest:</code>) addresses can be derived.',
+        privacy:
+          '<strong>Privacy:</strong> Links on-chain Chipnet testing activity directly to your mainnet public keys.',
+        signing:
+          "<strong>Operational / Signing:</strong> Increases network confusion and requires your cold signer (<code>paytaca-cold-app</code>) to allow signing Chipnet PSBTs using the mainnet key and derivation path (<code>m/44'/145'/0'</code>).",
+        recommendation:
+          '<strong>Recommendation:</strong> Export a dedicated testnet (tpub) wallet for Chipnet testing instead.',
+        cancel: 'Cancel',
+        confirm: 'Convert to tpub & Import',
       },
       cancel: 'Cancel',
       connect: 'Connect watch-only',

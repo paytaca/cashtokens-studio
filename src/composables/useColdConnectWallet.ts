@@ -94,14 +94,25 @@ const rejectPending = (error: unknown) => {
   pending.reject(error)
 }
 
-const decodeDescriptorInput = (raw: string, expectedNetwork = network): CoreResult<ColdConnectDescriptor> => {
+interface DescriptorInputOptions {
+  convertMainnetXpubToTestnet?: boolean
+}
+
+const decodeDescriptorInput = (
+  raw: string,
+  expectedNetwork = network,
+  options: DescriptorInputOptions = {}
+): CoreResult<ColdConnectDescriptor> => {
   try {
     let text = raw.trim()
     if (/^ur:/i.test(text)) {
       const decoded = decodeUrToBytes(text)
       text = new TextDecoder().decode(decoded.bytes)
     }
-    return parseColdConnectDescriptor(text, { expectedNetwork })
+    return parseColdConnectDescriptor(text, {
+      expectedNetwork,
+      convertMainnetXpubToTestnet: options.convertMainnetXpubToTestnet === true
+    })
   } catch (error) {
     if (error instanceof ColdConnectError) {
       return { success: false, code: error.code, detail: error.detail }
@@ -115,7 +126,9 @@ const decodeDescriptorInput = (raw: string, expectedNetwork = network): CoreResu
 }
 
 export const inspectColdConnectInput = (raw: string, expectedNetwork = network) =>
-  decodeDescriptorInput(raw, expectedNetwork)
+  decodeDescriptorInput(raw, expectedNetwork, {
+    convertMainnetXpubToTestnet: expectedNetwork === 'chipnet'
+  })
 
 export const useColdConnectWallet = () => {
   const { t } = useI18n()
@@ -129,14 +142,20 @@ export const useColdConnectWallet = () => {
     () => wallet.value?.getDescriptor() ?? null
   )
 
-  const parseDescriptorOrThrow = (raw: string): ColdConnectDescriptor => {
-    const result = decodeDescriptorInput(raw, network)
+  const parseDescriptorOrThrow = (
+    raw: string,
+    options: DescriptorInputOptions = {}
+  ): ColdConnectDescriptor => {
+    const result = decodeDescriptorInput(raw, network, options)
     if (!result.success) throw new ColdConnectError(result.code, result.detail)
     return result.value
   }
 
-  const connectFromDescriptor = async (input: string | ColdConnectDescriptor) => {
-    const descriptor = typeof input === 'string' ? parseDescriptorOrThrow(input) : input
+  const connectFromDescriptor = async (
+    input: string | ColdConnectDescriptor,
+    options: DescriptorInputOptions = {}
+  ) => {
+    const descriptor = typeof input === 'string' ? parseDescriptorOrThrow(input, options) : input
     state.value = 'connecting'
     try {
       const nextWallet = new ColdConnectExternalWallet({ descriptor })
@@ -168,7 +187,10 @@ export const useColdConnectWallet = () => {
     state.value = 'restoring'
     try {
       const raw = stored.raw ?? stored.descriptor
-      const descriptor = parseDescriptorOrThrow(raw)
+      const parsed = parseDescriptorOrThrow(raw)
+      const descriptor: ColdConnectDescriptor = stored.convertedFromMainnetXpub
+        ? { ...parsed, convertedFromMainnetXpub: true }
+        : parsed
       const nextWallet = new ColdConnectExternalWallet({ descriptor })
       nextWallet.initializing = true
       wallet.value = nextWallet
@@ -428,7 +450,7 @@ export const useColdConnectWallet = () => {
     errorInfo,
     scanProgress,
     completedTxid,
-    inspectInput: decodeDescriptorInput,
+    inspectInput: inspectColdConnectInput,
     connectFromDescriptor,
     restore,
     disconnect,

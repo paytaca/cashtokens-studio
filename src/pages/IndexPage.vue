@@ -278,11 +278,66 @@ const onColdTextChange = (raw: string) => {
   }
 };
 
+const confirmMainnetXpubConversion = () =>
+  new Promise<boolean>((resolve) => {
+    let settled = false;
+    const settle = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const message = [
+      `<p class="q-mb-sm">${t('coldConnect.import.xpubWarning.body')}</p>`,
+      `<p class="q-mb-sm">${t('coldConnect.import.xpubWarning.conversion')}</p>`,
+      '<ul class="q-pl-md q-mb-sm">',
+      `<li class="q-mb-xs">${t('coldConnect.import.xpubWarning.privacy')}</li>`,
+      `<li class="q-mb-xs">${t('coldConnect.import.xpubWarning.signing')}</li>`,
+      '</ul>',
+      `<p class="q-mb-none text-warning">${t('coldConnect.import.xpubWarning.recommendation')}</p>`,
+    ].join('');
+    $q.dialog({
+      class: 'bg-dark text-grey-2',
+      style: 'width: 100%; max-width: min(92vw, 36rem);',
+      title: t('coldConnect.import.xpubWarning.title'),
+      html: true,
+      message,
+      persistent: true,
+      ok: {
+        label: t('coldConnect.import.xpubWarning.confirm'),
+        color: 'warning',
+        textColor: 'white',
+        unelevated: true,
+        noCaps: true,
+        icon: 'swap_horiz',
+      },
+      cancel: {
+        label: t('coldConnect.import.xpubWarning.cancel'),
+        color: 'grey-5',
+        flat: true,
+        noCaps: true,
+      },
+    })
+      .onOk(() => settle(true))
+      .onCancel(() => settle(false))
+      .onDismiss(() => settle(false));
+  });
+
 const onColdSubmit = async (raw: string) => {
-  coldImportBusy.value = true;
   coldImportError.value = null;
   try {
-    await coldConnect.connectFromDescriptor(raw);
+    const inspection = coldConnect.inspectInput(raw);
+    const requiresXpubConversion =
+      inspection.success &&
+      inspection.value.network === 'chipnet' &&
+      inspection.value.convertedFromMainnetXpub === true;
+    if (requiresXpubConversion) {
+      const confirmed = await confirmMainnetXpubConversion();
+      if (!confirmed) return;
+    }
+    coldImportBusy.value = true;
+    await coldConnect.connectFromDescriptor(raw, {
+      convertMainnetXpubToTestnet: requiresXpubConversion,
+    });
     coldImportShow.value = false;
   } catch (error) {
     if (error instanceof ColdConnectError) {

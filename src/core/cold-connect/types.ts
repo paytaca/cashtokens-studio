@@ -26,6 +26,8 @@ export interface ColdConnectDescriptor {
   checksumValid: boolean
   source: 'bsms' | 'descriptor'
   raw: string
+  /** True when a mainnet xpub descriptor was explicitly converted to tpub for chipnet. */
+  convertedFromMainnetXpub?: boolean
 }
 
 export interface TokenSummary {

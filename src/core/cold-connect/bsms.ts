@@ -85,6 +85,122 @@ const normalizeXpub = (rawXpub: string): CoreResult<{ xpub: string; network: 'ma
   return ok({ xpub: normalized, network: decoded.network === 'mainnet' ? 'mainnet' : 'testnet' })
 }
 
+const EXTENDED_KEY_TOKEN_SOURCE = '\\b(?:xpub|ypub|zpub|Ypub|Zpub|tpub|upub|vpub|Upub|Vpub)[1-9A-HJ-NP-Za-km-z]+'
+
+export const convertXpubToTpub = (rawXpub: string): CoreResult<string> => {
+  if (typeof rawXpub !== 'string') return fail('invalid_xpub', 'Invalid base58 extended public key')
+  const xpub = rawXpub.trim()
+  if (!xpub) return fail('invalid_xpub', 'Invalid base58 extended public key')
+
+  let decoded: Uint8Array | string
+  try {
+    decoded = base58ToBin(xpub)
+  } catch (error) {
+    return fail('invalid_xpub', error instanceof Error ? error.message : String(error))
+  }
+  if (typeof decoded === 'string' || decoded.length !== 82) {
+    return fail('invalid_xpub', 'Invalid base58 extended public key')
+  }
+
+  const payload = decoded.slice(0, 78)
+  const checksum = decoded.slice(78)
+  const expectedChecksum = hash256(payload).slice(0, 4)
+  if (!bytesEqual(checksum, expectedChecksum)) return fail('invalid_xpub', 'Invalid xpub checksum')
+  if (!bytesEqual(payload.slice(0, 4), VERSION_MAINNET)) {
+    return fail('invalid_xpub', 'Expected a mainnet xpub extended public key')
+  }
+
+  const convertedPayload = new Uint8Array([...VERSION_TESTNET, ...payload.slice(4)])
+  const convertedChecksum = hash256(convertedPayload).slice(0, 4)
+  return ok(binToBase58(new Uint8Array([...convertedPayload, ...convertedChecksum])))
+}
+
+const convertExtendedKeyToken = (
+  token: string
+): CoreResult<{ value: string; converted: boolean }> => {
+  const normalized = normalizeXpub(token)
+  if (!normalized.success) return normalized
+  if (normalized.value.network !== 'mainnet') return ok({ value: token, converted: false })
+  const converted = convertXpubToTpub(normalized.value.xpub)
+  if (!converted.success) return converted
+  return ok({ value: converted.value, converted: true })
+}
+
+export const convertDescriptorXpubsToTpub = (
+  text: string
+): CoreResult<{ text: string; converted: number }> => {
+  if (typeof text !== 'string' || !text.trim()) return fail('invalid_bsms', 'No descriptor found')
+  const normalized = text.trim().replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const lines = normalized
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+
+  let source: 'bsms' | 'descriptor' = 'descriptor'
+  let descriptorLine = normalized
+  let recordLines: string[] | null = null
+
+  if (normalized.startsWith('BSMS ')) {
+    source = 'bsms'
+    if (lines.length !== 4) {
+      return fail('invalid_bsms', `Invalid BSMS record: expected 4 lines, got ${lines.length}`)
+    }
+    if (lines[0] !== 'BSMS 1.0') return fail('invalid_bsms', `Unsupported BSMS version: ${lines[0]}`)
+    descriptorLine = lines[1]!
+    recordLines = lines
+  } else if (lines.length > 1) {
+    return fail('invalid_bsms', 'Descriptor text must be a single descriptor or a 4-line BSMS record')
+  }
+
+  if (descriptorLine.startsWith('BSMS ')) return fail('invalid_bsms', 'Malformed BSMS record')
+
+  let descriptorBody = descriptorLine
+  let checksum: string | undefined
+  const hashIndex = descriptorLine.lastIndexOf('#')
+  if (hashIndex >= 0) {
+    const candidate = descriptorLine.slice(hashIndex + 1)
+    if (!/^[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{8}$/.test(candidate)) {
+      return fail('missing_checksum', 'Malformed descriptor checksum')
+    }
+    checksum = candidate
+    descriptorBody = descriptorLine.slice(0, hashIndex)
+    let computed: string
+    try {
+      computed = descriptorChecksum(descriptorBody)
+    } catch (error) {
+      return fail('invalid_bsms', error instanceof Error ? error.message : String(error))
+    }
+    if (computed !== candidate) return fail('checksum_mismatch', 'Descriptor checksum does not match')
+  } else if (source === 'bsms') {
+    return fail('missing_checksum', 'BSMS descriptor is missing its checksum')
+  }
+
+  const pattern = new RegExp(EXTENDED_KEY_TOKEN_SOURCE, 'g')
+  let convertedBody = ''
+  let lastIndex = 0
+  let converted = 0
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(descriptorBody)) !== null) {
+    const token = match[0]!
+    const conversion = convertExtendedKeyToken(token)
+    if (!conversion.success) return conversion
+    convertedBody += descriptorBody.slice(lastIndex, match.index) + conversion.value.value
+    if (conversion.value.converted) converted++
+    lastIndex = match.index + token.length
+  }
+  convertedBody += descriptorBody.slice(lastIndex)
+
+  if (converted === 0) return ok({ text, converted: 0 })
+
+  const nextDescriptorLine = checksum
+    ? `${convertedBody}#${descriptorChecksum(convertedBody)}`
+    : convertedBody
+  const nextText = recordLines
+    ? [recordLines[0]!, nextDescriptorLine, recordLines[2]!, recordLines[3]!].join('\n')
+    : nextDescriptorLine
+  return ok({ text: nextText, converted })
+}
+
 const normalizeAccountPath = (rawPath?: string): CoreResult<{ path: string }> => {
   if (!rawPath || !rawPath.trim()) return ok({ path: "m/44'/145'/0'" })
   const cleaned = rawPath.trim().replace(/^m\//, '').replace(/^m$/, '').replace(/^\//, '')
@@ -148,6 +264,8 @@ const splitTopLevel = (value: string) => value.split(',').map((item) => item.tri
 
 export interface ParseDescriptorOptions {
   expectedNetwork?: NetworkName
+  /** Explicitly allows converting mainnet keys to tpub when parsing on chipnet. */
+  convertMainnetXpubToTestnet?: boolean
 }
 
 export const parseColdConnectDescriptor = (
@@ -241,15 +359,37 @@ export const parseColdConnectDescriptor = (
     return fail('unsupported_descriptor', 'pkh descriptor must contain exactly one key')
   }
 
-  const networks = new Set<string>()
+  const keyNetworks: Array<'mainnet' | 'testnet'> = []
   for (const signer of signers) {
     const checked = normalizeXpub(signer.xpub)
     if (!checked.success) return checked
-    networks.add(checked.value.network)
+    keyNetworks.push(checked.value.network)
   }
-  if (networks.size !== 1) return fail('network_mismatch', 'Descriptor mixes mainnet and testnet keys')
-  const keyNetwork = [...networks][0] as 'mainnet' | 'testnet'
+  const mainnetKeyCount = keyNetworks.filter((keyNetwork) => keyNetwork === 'mainnet').length
+  const testnetKeyCount = keyNetworks.length - mainnetKeyCount
   const expected = options.expectedNetwork
+
+  if (
+    expected === 'chipnet' &&
+    options.convertMainnetXpubToTestnet === true &&
+    mainnetKeyCount > 0
+  ) {
+    const converted = convertDescriptorXpubsToTpub(raw)
+    if (!converted.success) return converted
+    if (converted.value.converted > 0) {
+      const reparsed = parseColdConnectDescriptor(converted.value.text, {
+        expectedNetwork: expected,
+        convertMainnetXpubToTestnet: false
+      })
+      if (!reparsed.success) return reparsed
+      return ok({ ...reparsed.value, convertedFromMainnetXpub: true })
+    }
+  }
+
+  if (mainnetKeyCount > 0 && testnetKeyCount > 0) {
+    return fail('network_mismatch', 'Descriptor mixes mainnet and testnet keys')
+  }
+  const keyNetwork: 'mainnet' | 'testnet' = mainnetKeyCount > 0 ? 'mainnet' : 'testnet'
   if (expected) {
     if (expected === 'mainnet' && keyNetwork !== 'mainnet') {
       return fail('network_mismatch', 'Descriptor is for testnet but the app is on mainnet')
