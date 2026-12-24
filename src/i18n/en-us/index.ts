@@ -366,17 +366,23 @@ export default {
   },
   index: {
     hero: {
+      badge: 'Bitcoin Cash · CashTokens',
       tagline: 'Create, manage, and explore CashTokens on Bitcoin Cash',
+      description:
+        'Mint fungible tokens and NFTs, manage your collections, and explore the CashTokens ecosystem — all from one place.',
+      highlights: {
+        fungible: 'Fungible tokens',
+        nft: 'NFTs',
+        authguard: 'Authguard',
+      },
     },
-    createFungible: {
-      title: 'Create Fungible Token',
-      caption: 'Issue a fungible token with custom supply and decimals',
-    },
-    createNft: {
-      title: 'Create NFT',
-      caption: 'Create a unique non-fungible token with its own identity',
+    connected: {
+      title: 'Wallet connected',
+      subtitle: 'Your wallet is ready. Head to the dashboard to manage your tokens.',
+      action: 'Open dashboard',
     },
     connect: {
+      eyebrow: 'Get started',
       title: 'Connect Wallet',
       subtitle: 'Connect an HD Wallet',
       action: 'Connect',
@@ -961,6 +967,20 @@ export default {
       testnet: 'Testnet',
       chipnet: 'Chipnet',
     },
+    scanner: {
+      starting: 'Starting camera…',
+      tryAgain: 'Try again',
+      torchEnable: 'Turn flashlight on',
+      torchDisable: 'Turn flashlight off',
+      switchCamera: 'Switch camera',
+      partsScanned: 'Parts scanned: {seen} / {total}',
+      permissionDenied: 'Camera permission was denied. Allow camera access in your browser settings and try again.',
+      notFound: 'No camera was found on this device.',
+      busy: 'The camera is in use by another app or tab.',
+      insecureContext: 'Camera access requires a secure connection (HTTPS).',
+      unsupported: 'Camera scanning is not supported in this browser.',
+      unknownError: 'Could not start the camera.',
+    },
     import: {
       title: 'Paytaca Cold Connect',
       subtitle: 'Import a BSMS 1.0 descriptor from your air-gapped wallet',
@@ -970,7 +990,7 @@ export default {
         file: 'File',
       },
       scanHint: 'Scan the static or animated BC-UR BSMS QR code shown by your wallet.',
-      cameraUnavailable: 'Camera unavailable. Check permission or paste the descriptor below.',
+      scanAlternatives: 'Or import another way:',
       pastePlaceholder: 'Paste a BSMS or descriptor with xpub/zpub keys and derivation paths',
       pasteHint: 'Supports BSMS 1.0 records, bare descriptors, and single-key or multisig sh() descriptors.',
       fileLabel: 'Choose a BSMS or descriptor file',
@@ -979,7 +999,6 @@ export default {
       checksumValid: 'Checksum valid',
       threshold: '{threshold} of {total} signatures required',
       firstAddress: 'First address',
-      partsScanned: 'Parts scanned: {seen} / {total}',
       previewEmpty: 'Scan, paste, or upload a BSMS descriptor to preview it.',
       scriptTypes: {
         pkh: 'Single-key P2PKH',
@@ -1016,7 +1035,6 @@ export default {
       },
       scanSigned: 'Scan Signed Transaction',
       scanningHint: 'Point your camera at the signed PSBT QR from your air-gapped device.',
-      partsScanned: 'Parts scanned: {seen} / {total}',
       pasteFallback: 'Paste signed PSBT instead',
       pastePlaceholder: 'Paste signed PSBT (hex or base64)',
       submitPasted: 'Validate pasted PSBT',

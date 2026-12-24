@@ -21,41 +21,33 @@
       <q-card-section class="q-pt-none">
         <q-tabs v-model="tab" dense no-caps align="left" active-color="primary" indicator-color="primary"
           class="text-grey-5" narrow-indicator>
-          <q-tab name="scan" :label="t('coldConnect.import.tabs.scan')" />
-          <q-tab name="paste" :label="t('coldConnect.import.tabs.paste')" />
-          <q-tab name="file" :label="t('coldConnect.import.tabs.file')" />
+          <q-tab name="scan" icon="qr_code_scanner" :label="t('coldConnect.import.tabs.scan')" />
+          <q-tab name="paste" icon="content_paste" :label="t('coldConnect.import.tabs.paste')" />
+          <q-tab name="file" icon="upload_file" :label="t('coldConnect.import.tabs.file')" />
         </q-tabs>
         <q-separator dark />
 
         <q-tab-panels v-model="tab" animated class="bg-transparent">
           <q-tab-panel name="scan" class="q-px-none q-pt-md">
-            <div class="text-caption text-grey-5 q-mb-sm">{{ t('coldConnect.import.scanHint') }}</div>
+            <div class="text-caption text-grey-5 q-mb-md text-center">{{ t('coldConnect.import.scanHint') }}</div>
             <QrScannerPanel v-if="show && tab === 'scan'" :active="show && tab === 'scan'"
-              @detected="onDetected" @error="onCameraError" />
+              @detected="onDetected" />
 
-            <div v-if="urScanning || urProgress.seenParts > 0" class="q-mt-sm">
-              <div class="row items-center justify-between q-mb-xs">
-                <div class="text-caption text-grey-4">
-                  {{ t('coldConnect.import.partsScanned', {
-                    seen: urProgress.seenParts,
-                    total: urProgress.totalParts || 1
-                  }) }}
-                </div>
-                <div class="text-caption text-grey-5">{{ Math.round(urProgress.percent * 100) }}%</div>
-              </div>
-              <q-linear-progress :value="urProgress.percent" color="primary" track-color="grey-9"
-                rounded size="8px" />
-            </div>
+            <ScanProgress v-if="urScanning || urProgress.seenParts > 0" class="q-mt-md"
+              :seen="urProgress.seenParts" :total="urProgress.totalParts" :percent="urProgress.percent" />
 
-            <q-banner v-if="urError" class="bg-red-9 text-white q-mt-sm rounded-borders">
+            <q-banner v-if="urError" class="bg-red-9 text-white q-mt-md rounded-borders">
               <template #avatar><q-icon name="error_outline" /></template>
               {{ translateError(urError) }}
             </q-banner>
 
-            <q-banner v-if="cameraError" class="bg-orange-9 text-white q-mt-sm rounded-borders">
-              <template #avatar><q-icon name="videocam_off" /></template>
-              {{ t('coldConnect.import.cameraUnavailable') }}
-            </q-banner>
+            <div class="row items-center justify-center q-gutter-xs q-mt-md">
+              <span class="text-caption text-grey-6">{{ t('coldConnect.import.scanAlternatives') }}</span>
+              <q-btn flat dense no-caps color="primary" size="sm" icon="content_paste"
+                :label="t('coldConnect.import.tabs.paste')" @click="tab = 'paste'" />
+              <q-btn flat dense no-caps color="primary" size="sm" icon="upload_file"
+                :label="t('coldConnect.import.tabs.file')" @click="tab = 'file'" />
+            </div>
           </q-tab-panel>
 
           <q-tab-panel name="paste" class="q-px-none q-pt-md">
@@ -158,6 +150,7 @@ import { useI18n } from 'vue-i18n'
 import { UrTextCollector, type ColdConnectDescriptor } from 'src/core/cold-connect'
 import type { ColdConnectUiError } from 'src/composables/useColdConnectWallet'
 import QrScannerPanel from './QrScannerPanel.vue'
+import ScanProgress from './ScanProgress.vue'
 import { useColdConnectErrorText } from './useColdConnectErrorText'
 
 const props = defineProps<{
@@ -180,7 +173,6 @@ const { translateError } = useColdConnectErrorText()
 const tab = ref<'scan' | 'paste' | 'file'>('scan')
 const text = ref('')
 const selectedFile = ref<File | null>(null)
-const cameraError = ref(false)
 const fileError = ref(false)
 const urError = ref<ColdConnectUiError | null>(null)
 const urProgress = ref({ seenParts: 0, totalParts: 0, percent: 0 })
@@ -244,7 +236,6 @@ const onTextInput = (value: string | number | null) => {
 }
 
 const onDetected = (value: string) => {
-  cameraError.value = false
   const trimmed = value.trim()
   if (!trimmed) return
   urError.value = null
@@ -285,10 +276,6 @@ const onDetected = (value: string) => {
   }
 }
 
-const onCameraError = () => {
-  cameraError.value = true
-}
-
 const onFileSelected = async (file: File | null) => {
   selectedFile.value = file
   if (!file) return
@@ -316,7 +303,6 @@ watch(
     if (!show) return
     text.value = ''
     tab.value = 'scan'
-    cameraError.value = false
     fileError.value = false
     urError.value = null
     selectedFile.value = null

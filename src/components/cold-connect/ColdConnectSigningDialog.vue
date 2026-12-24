@@ -58,28 +58,11 @@
 
         <!-- Multi-part / single-part scanner -->
         <template v-else-if="phase === 'scanning'">
-          <div class="column items-center q-gutter-md">
+          <div class="column items-stretch q-gutter-md">
             <div class="text-body2 text-grey-3 text-center">{{ t('coldConnect.signing.scanningHint') }}</div>
-            <QrScannerPanel :active="show && phase === 'scanning'" @detected="onDetected"
-              @error="onCameraError" />
-            <q-banner v-if="cameraError" class="bg-orange-9 text-white rounded-borders full-width">
-              <template #avatar><q-icon name="videocam_off" /></template>
-              {{ t('coldConnect.import.cameraUnavailable') }}
-            </q-banner>
-
-            <div class="full-width">
-              <div class="row items-center justify-between q-mb-xs">
-                <div class="text-caption text-grey-4">
-                  {{ t('coldConnect.signing.partsScanned', {
-                    seen: scanProgress.seenParts,
-                    total: scanProgress.totalParts || 1
-                  }) }}
-                </div>
-                <div class="text-caption text-grey-5">{{ Math.round(scanProgress.percent * 100) }}%</div>
-              </div>
-              <q-linear-progress :value="scanProgress.percent" color="primary" track-color="grey-9"
-                rounded size="8px" />
-            </div>
+            <QrScannerPanel :active="show && phase === 'scanning'" @detected="onDetected" />
+            <ScanProgress :seen="scanProgress.seenParts" :total="scanProgress.totalParts"
+              :percent="scanProgress.percent" />
 
             <q-expansion-item v-model="pasteExpanded" icon="content_paste" dark
               :label="t('coldConnect.signing.pasteFallback')" header-class="text-grey-3"
@@ -93,7 +76,7 @@
               </q-card-section>
             </q-expansion-item>
 
-            <div class="row q-gutter-sm">
+            <div class="row justify-center q-gutter-sm">
               <q-btn outline no-caps color="grey-4" icon="qr_code_2" :label="t('coldConnect.signing.backToQr')"
                 @click="emit('back-to-qr')" />
               <q-btn flat no-caps color="grey-5" :label="t('coldConnect.signing.cancel')" @click="cancel" />
@@ -315,6 +298,7 @@ import type {
 } from 'src/composables/useColdConnectWallet'
 import QrCanvas from './QrCanvas.vue'
 import QrScannerPanel from './QrScannerPanel.vue'
+import ScanProgress from './ScanProgress.vue'
 import { useColdConnectErrorText } from './useColdConnectErrorText'
 
 const props = defineProps<{
@@ -352,7 +336,6 @@ const qrError = ref(false)
 const pasteText = ref('')
 const pasteExpanded = ref(false)
 const partialQrExpanded = ref(false)
-const cameraError = ref(false)
 
 let encoder: UrFrameEncoder | null = null
 let timer: ReturnType<typeof setInterval> | null = null
@@ -447,7 +430,6 @@ watch(
   (phase) => {
     if (phase !== 'partial') partialQrExpanded.value = false
     if (phase === 'scanning') {
-      cameraError.value = false
       pasteText.value = ''
       pasteExpanded.value = false
     }
@@ -505,12 +487,7 @@ const tokenActionColor = (change: TokenChangeSummary) => {
 }
 
 const onDetected = (value: string) => {
-  cameraError.value = false
   emit('frame-detected', value)
-}
-
-const onCameraError = () => {
-  cameraError.value = true
 }
 
 const cancel = () => {
