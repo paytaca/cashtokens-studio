@@ -1,5 +1,5 @@
 <template>
-  <q-page class="index-page text-white">
+  <q-page class="index-page bg-dark-page text-white">
     <!-- The app's sidebar (and its Help entry) only appears once a wallet is connected, so the
          connect screen needs its own way into the documentation. -->
     <q-btn v-if="!walletIsReady" round unelevated icon="help_outline" color="grey-9" text-color="grey-3"
@@ -429,10 +429,6 @@ const onQRUpdateShow = (val: boolean) => {
 .index-page {
   min-height: 100%;
   overflow-x: hidden;
-  background:
-    radial-gradient(60% 45% at 50% 0%, rgba(38, 166, 154, 0.16) 0%, transparent 70%),
-    radial-gradient(50% 40% at 85% 100%, rgba(49, 142, 235, 0.1) 0%, transparent 70%),
-    #0d0f13;
 }
 
 /* Stays in the corner of the viewport where the app header would normally sit. */
@@ -441,7 +437,7 @@ const onQRUpdateShow = (val: boolean) => {
   top: 12px;
   right: 16px;
   z-index: 10;
-  background: rgba(13, 15, 19, 0.6);
+  background: rgba(30, 30, 30, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
