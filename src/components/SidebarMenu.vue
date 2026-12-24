@@ -37,9 +37,10 @@ import { settings } from 'src/settings';
 import ReleaseTagBadge from 'src/components/ReleaseTagBadge.vue';
 const network = computed(() => import.meta.env.VITE_BCH_NETWORK);
 
-const { walletIsReady, wallet } = useWalletSigner();
+const { walletIsReady, wallet, activeProvider } = useWalletSigner();
 
 const linksDisabled = computed(() => !walletIsReady.value);
+const isColdWallet = computed(() => activeProvider.value === 'coldconnect');
 
 /** Build-time static: the airdrop beacon entry points are parked while no category is configured. */
 const airdropBeaconSoon = !isAirdropBeaconConfigured();
@@ -61,6 +62,7 @@ const hrefs = {
   managedTokens: '/dashboard/managed-tokens',
   collectedTokens: '/dashboard/collected-tokens',
   activities: '/dashboard/activities',
+  loadTransaction: '/dashboard/load-transaction',
   cauldronDexPools: '/cauldron/liquidity',
   createNewToken: '/token/create',
   createAuthKey: '/authguard/authkeys/create',
@@ -166,6 +168,13 @@ const menu = computed<any[]>(() => {
         },
       ],
     },
+    ...(isColdWallet.value
+      ? [{
+        label: t('coldConnect.loadPsbt.menuLabel'),
+        href: hrefs.loadTransaction,
+        icon: 'upload_file',
+      }]
+      : []),
     ...(settings.cauldron.enabled
       ? [{
         label: t('liquidityPoolsPage.menuLabel'),

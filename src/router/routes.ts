@@ -270,6 +270,16 @@ const routes: RouteRecordRaw[] = [
         path: 'activities',
         component: () => import('pages/ActivitiesPage.vue'),
       },
+      {
+        name: 'load-transaction',
+        path: 'load-transaction',
+        component: () => import('pages/LoadPsbtPage.vue'),
+      },
+      {
+        name: 'load-psbt',
+        path: 'activities/:activityId',
+        component: () => import('pages/LoadPsbtPage.vue'),
+      },
     ],
   },
   {

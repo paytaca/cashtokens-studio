@@ -16,6 +16,8 @@ import {
 } from 'src/core/cold-connect'
 import { ColdConnectExternalWallet } from 'src/core/wallet/cold-connect'
 import { prepareColdConnectPsbt, validateColdConnectSignedPsbt } from 'src/services/cold-connect'
+import { toProvisionalTxid } from 'src/core/activity'
+import { db } from 'src/core/client-db'
 import { useAuthguardStore } from 'src/stores/authguard'
 import { useWalletStore } from 'src/stores/wallet'
 
@@ -41,6 +43,7 @@ interface PendingSigning {
   descriptor: ColdConnectDescriptor
   request: SignTransactionRequest
   psbtBase64: string
+  activityId?: number
   cleanupAbort?: () => void
 }
 
@@ -248,7 +251,52 @@ export const useColdConnectWallet = () => {
     triggerRef(wallet)
   }
 
-  const handleScannedPsbt = (psbtBase64: string) => {
+  const persistPendingActivity = async (pending: PendingSigning, psbtBase64: string, unsignedTxid: string) => {
+    const userPrompt = (
+      pending.request.transaction as unknown as { userPrompt?: string } | undefined
+    )?.userPrompt?.trim()
+    try {
+      pending.activityId = await db.saveActivity({
+        event: userPrompt || t('coldConnect.signing.unsignedActivityEvent'),
+        txid: toProvisionalTxid(unsignedTxid),
+        status: 'pending',
+        psbtBase64,
+        descriptor: pending.descriptor
+      })
+    } catch (error) {
+      console.error('Failed to save pending PSBT activity:', error)
+    }
+  }
+
+  const persistSignedActivity = async (
+    pending: PendingSigning,
+    psbtBase64: string,
+    signedTransactionHex: string,
+    finalTxid: string | undefined
+  ) => {
+    if (pending.activityId === undefined) return
+    try {
+      await db.updateActivity(pending.activityId, {
+        psbtBase64,
+        signedTransactionHex,
+        ...(finalTxid ? { finalTxid } : {}),
+        status: 'pending'
+      })
+    } catch (error) {
+      console.error('Failed to save signed PSBT activity:', error)
+    }
+  }
+
+  const persistPartialActivity = async (pending: PendingSigning, psbtBase64: string) => {
+    if (pending.activityId === undefined) return
+    try {
+      await db.updateActivity(pending.activityId, { psbtBase64, status: 'pending' })
+    } catch (error) {
+      console.error('Failed to save partial PSBT activity:', error)
+    }
+  }
+
+  const handleScannedPsbt = async (psbtBase64: string) => {
     const pending = pendingSigning
     if (!pending) return
     dialogPhase.value = 'validating'
@@ -272,6 +320,13 @@ export const useColdConnectWallet = () => {
 
       activeSummary.value = validation.summary
       if (validation.complete && validation.rawTransactionHex) {
+        await persistSignedActivity(
+          pending,
+          effectivePsbtBase64,
+          validation.rawTransactionHex,
+          validation.txid
+        )
+        if (pendingSigning !== pending) return
         pendingSigning = null
         pending.cleanupAbort?.()
         dialogShow.value = false
@@ -286,9 +341,12 @@ export const useColdConnectWallet = () => {
       }
       partialInfo.value = validation
       partialPsbtBase64.value = validation.partiallySignedPsbtBase64 ?? effectivePsbtBase64
+      await persistPartialActivity(pending, partialPsbtBase64.value)
+      if (pendingSigning !== pending) return
       dialogPhase.value = 'partial'
       triggerRef(wallet)
     } catch (error) {
+      if (pendingSigning !== pending) return
       if (error instanceof ColdConnectError) {
         errorInfo.value = { code: error.code, detail: error.detail }
       } else {
@@ -321,7 +379,7 @@ export const useColdConnectWallet = () => {
       try {
         const psbtBase64 = collector.resultPsbtBase64()
         collector = null
-        handleScannedPsbt(psbtBase64)
+        void handleScannedPsbt(psbtBase64)
       } catch (error) {
         errorInfo.value = {
           code: error instanceof ColdConnectError ? error.code : 'invalid_psbt',
@@ -338,7 +396,7 @@ export const useColdConnectWallet = () => {
     try {
       const decoded = decodePsbtPayload(raw)
       collector = null
-      handleScannedPsbt(decoded.psbtBase64)
+      void handleScannedPsbt(decoded.psbtBase64)
     } catch (error) {
       errorInfo.value = {
         code: error instanceof ColdConnectError ? error.code : 'invalid_payload',
@@ -363,11 +421,13 @@ export const useColdConnectWallet = () => {
     triggerRef(wallet)
 
     prepareColdConnectPsbt({ request: pending.request, descriptor: pending.descriptor })
-      .then(({ psbtBase64, summary }) => {
+      .then(async ({ psbtBase64, summary, unsignedTxid }) => {
         if (pendingSigning !== pending) return
         pending.psbtBase64 = psbtBase64
         activePsbtBase64.value = psbtBase64
         activeSummary.value = summary
+        await persistPendingActivity(pending, psbtBase64, unsignedTxid)
+        if (pendingSigning !== pending) return
         dialogPhase.value = 'display'
         triggerRef(wallet)
       })

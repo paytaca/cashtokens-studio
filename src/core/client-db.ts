@@ -2,6 +2,8 @@ import { Dexie, EntityTable } from 'dexie';
 import { Registry, IdentitySnapshot, NftType } from './bcmr/bcmr-v2.schema';
 import { UtxoTxid, UtxoVout, UtxoWithPath } from './types';
 import { CompactRegistry } from './bcmr/types';
+import type { ColdConnectDescriptor } from './cold-connect/types';
+import { toProvisionalTxid } from './activity';
 
 export type BumpArtifact = {
   contentHash: string,
@@ -87,6 +89,14 @@ export type ActivityRecord = {
   timestamp: number,
   txid?: string,
   status: ActivityStatus
+  /** Unsigned, partial, or fully signed PSBT for recoverable Cold Connect activity. */
+  psbtBase64?: string
+  /** Descriptor snapshot used to summarize and validate the stored PSBT. */
+  descriptor?: ColdConnectDescriptor
+  /** Final txid known once signatures are complete, before broadcast succeeds. */
+  finalTxid?: string
+  /** Fully signed raw transaction hex ready to broadcast. */
+  signedTransactionHex?: string
 }
 
 class CashtokensStudioDB extends Dexie {
@@ -197,14 +207,57 @@ class CashtokensStudioDB extends Dexie {
   async saveActivity(params: {
     event: string,
     txid?: string,
-    status: ActivityStatus
+    status: ActivityStatus,
+    psbtBase64?: string,
+    descriptor?: ColdConnectDescriptor,
+    finalTxid?: string,
+    signedTransactionHex?: string
   }): Promise<number | undefined> {
+    // A recovered Cold Connect transaction is saved as pending first. When the signing page
+    // broadcasts it, its success save should complete that same row instead of adding a duplicate.
+    if (params.status === 'success' && params.txid) {
+      const provisionalTxid = toProvisionalTxid(params.txid)
+      const recoverableRecord = await this.activity
+        .filter((record) =>
+          (record.status === 'pending' || record.status === 'failed') &&
+          (record.finalTxid === params.txid ||
+            record.txid === params.txid ||
+            record.txid === provisionalTxid)
+        )
+        .first()
+      if (recoverableRecord?.id !== undefined) {
+        await this.activity.update(recoverableRecord.id, {
+          event: params.event,
+          timestamp: Date.now(),
+          txid: params.txid,
+          status: 'success'
+        })
+        return recoverableRecord.id
+      }
+      // Another broadcast attempt may already have completed this transaction.
+      const existingSuccess = await this.activity
+        .filter((record) => record.status === 'success' && record.txid === params.txid)
+        .first()
+      if (existingSuccess?.id !== undefined) return existingSuccess.id
+    }
     return await this.activity.add({
       event: params.event,
       timestamp: Date.now(),
       txid: params.txid,
-      status: params.status
+      status: params.status,
+      ...(params.psbtBase64 ? { psbtBase64: params.psbtBase64 } : {}),
+      ...(params.descriptor ? { descriptor: params.descriptor } : {}),
+      ...(params.finalTxid ? { finalTxid: params.finalTxid } : {}),
+      ...(params.signedTransactionHex ? { signedTransactionHex: params.signedTransactionHex } : {})
     })
+  }
+
+  async getActivity(id: number): Promise<ActivityRecord | undefined> {
+    return await this.activity.get(id)
+  }
+
+  async updateActivity(id: number, patch: Partial<Omit<ActivityRecord, 'id'>>): Promise<void> {
+    await this.activity.update(id, patch)
   }
 
   async setRegistryPublished(authbase: string, contentHash: string): Promise<void> {

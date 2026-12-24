@@ -1,5 +1,5 @@
 import type { SignTransactionRequest } from '@wizardconnect/core'
-import { binToHex, decodeTransaction, encodeTransaction, hexToBin, type TransactionCommon } from 'bitauth-libauth-v3'
+import { binToHex, decodeTransaction, encodeTransaction, hashTransaction, hexToBin, type TransactionCommon } from 'bitauth-libauth-v3'
 import {
   ColdConnectError,
   buildPsbtV145,
@@ -19,6 +19,8 @@ export interface PrepareColdConnectPsbtParams {
 export interface PreparedColdConnectPsbt {
   psbtBase64: string
   summary: PsbtSummary
+  /** Txid of the unsigned transaction, used as a provisional activity txid. */
+  unsignedTxid: string
 }
 
 const transactionHexFromRequest = (request: SignTransactionRequest): string => {
@@ -72,7 +74,8 @@ export const prepareColdConnectPsbt = async (
 
   return {
     psbtBase64,
-    summary: summarizePsbtBase64(psbtBase64, params.descriptor)
+    summary: summarizePsbtBase64(psbtBase64, params.descriptor),
+    unsignedTxid: hashTransaction(hexToBin(transactionHex))
   }
 }
 

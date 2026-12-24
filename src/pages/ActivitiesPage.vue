@@ -26,9 +26,18 @@
         </template>
         <template v-slot:body-cell-activityTxid="props">
           <q-td :props="props">
-            <span v-if="props.value" class="text-mono text-caption text-grey-4">{{ shortenTokenId(props.value) }}
-              <CopyText :text="props.value" />
-            </span>
+            <template v-if="props.value">
+              <router-link v-if="isProvisionalTxid(props.value)"
+                :to="{ name: 'load-psbt', params: { activityId: props.row.id } }"
+                class="text-secondary text-mono text-caption">
+                {{ shortenTokenId(props.value) }}
+              </router-link>
+              <a v-else :href="txExplorerUrl(props.value)" target="_blank" rel="noopener noreferrer"
+                class="text-secondary text-mono text-caption">
+                {{ shortenTokenId(props.value) }}
+              </a>
+              <CopyText :text="stripProvisionalTxid(props.value)" />
+            </template>
             <span v-else class="text-grey-6 text-caption">{{ $t('dashboard.activity.noTxid') }}</span>
           </q-td>
         </template>
@@ -40,6 +49,9 @@
             <q-badge v-else-if="props.value === 'failed'" color="red-9" text-color="red-3"
               class="text-uppercase text-caption font-8 q-px-xs border-radius-4 styled-capability-badge">{{
                 $t('dashboard.activity.statusFailed') }}</q-badge>
+            <q-badge v-else-if="props.value === 'pending'" color="orange-9" text-color="orange-3"
+              class="text-uppercase text-caption font-8 q-px-xs border-radius-4 styled-capability-badge">{{
+                $t('dashboard.activity.statusPending') }}</q-badge>
             <q-badge v-else color="blue-9" text-color="blue-3"
               class="text-uppercase text-caption font-8 q-px-xs border-radius-4 styled-capability-badge">{{
                 props.value }}</q-badge>
@@ -60,6 +72,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n'
 import { QTableColumn, useQuasar } from 'quasar'
 import { shortenTokenId } from 'src/core/utils'
+import { isProvisionalTxid, stripProvisionalTxid } from 'src/core/activity'
+import { txExplorerUrl } from 'src/core/utils/tx-explorer-url'
 import CopyText from 'components/CopyText.vue'
 import ExplainerBanner from 'src/components/ExplainerBanner.vue'
 import { db } from 'src/core/client-db'

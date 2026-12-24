@@ -1,7 +1,7 @@
 <template>
   <div class="qr-scanner-panel column items-stretch">
     <div class="qr-scanner-frame relative-position overflow-hidden rounded-borders bg-black">
-      <video ref="videoEl" class="qr-scanner-video absolute-full" playsinline muted />
+      <video ref="videoEl" class="qr-scanner-video absolute-full" autoplay playsinline muted />
 
       <template v-if="status === 'active'">
         <div class="qr-scanner-overlay absolute-full" aria-hidden="true">
@@ -50,6 +50,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { DecodeHintType } from '@zxing/library'
 
 interface ScannerControls {
   stop: () => void
@@ -178,21 +179,31 @@ const startScanner = async () => {
   status.value = 'starting'
   const token = ++startToken
   try {
-    const { BrowserQRCodeReader } = await import('@zxing/browser')
+    const [{ BrowserQRCodeReader }, { BarcodeFormat, DecodeHintType: HintType }] = await Promise.all([
+      import('@zxing/browser'),
+      import('@zxing/library')
+    ])
     if (token !== startToken || !props.active || !videoEl.value) return
-    const reader = new BrowserQRCodeReader()
+    const hints = new Map<DecodeHintType, unknown>()
+    hints.set(HintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE])
+    hints.set(HintType.TRY_HARDER, true)
+    const reader = new BrowserQRCodeReader(hints, {
+      delayBetweenScanAttempts: 110,
+      delayBetweenScanSuccess: 140,
+      tryPlayVideoTimeout: 6000
+    })
     const constraints: MediaStreamConstraints = {
       audio: false,
       video: selectedDeviceId.value
         ? {
             deviceId: { exact: selectedDeviceId.value },
             width: { ideal: 1280 },
-            height: { ideal: 720 }
+            height: { ideal: 1280 }
           }
         : {
             facingMode: { ideal: facingMode.value },
             width: { ideal: 1280 },
-            height: { ideal: 720 }
+            height: { ideal: 1280 }
           }
     }
     const started = await reader.decodeFromConstraints(constraints, videoEl.value, (result) => {
@@ -218,6 +229,9 @@ const startScanner = async () => {
     torchSupported.value = typeof started.switchTorch === 'function'
     torchOn.value = false
     status.value = 'active'
+    void videoEl.value?.play().catch(() => {
+      // The reader already starts playback; ignore redundant play rejections.
+    })
     void refreshVideoDevices()
   } catch (error) {
     if (token !== startToken) return
@@ -278,19 +292,30 @@ defineExpose({ restart })
 </script>
 
 <style scoped>
-.qr-scanner-frame {
+.qr-scanner-panel {
   width: 100%;
-  max-width: 360px;
+  min-width: 0;
+}
+
+.qr-scanner-frame {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  height: min(52vh, 400px);
+  min-height: 260px;
   margin-inline: auto;
-  aspect-ratio: 1 / 1;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #070f18;
 }
 
 .qr-scanner-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  background: #070f18;
 }
 
 .qr-scanner-overlay {
