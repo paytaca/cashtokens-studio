@@ -1,4 +1,5 @@
 import { ElectrumNetworkProvider, Network } from 'cashscript'
+import { binToHex, cashAddressToLockingBytecode, sha256 } from 'bitauth-libauth-v3'
 import { delay } from 'mainnet-js'
 // import { createAuthguardContract } from '../core/authguard'
 import { createAuthguardContract } from '../core/authguard/create-authguard-contract'
@@ -178,9 +179,55 @@ export async function waitForAuthheadSpent({
 }
 
 
+type ElectrumUnspentEntry = {
+    tx_hash: string
+    tx_pos: number
+    value: number
+    height?: number
+    token_data?: {
+        category: string
+        amount: string
+        nft?: {
+            capability: 'none' | 'mutable' | 'minting'
+            commitment: string
+        }
+    }
+}
+
+function addressToElectrumScriptHash(address: string): string {
+    const decoded = cashAddressToLockingBytecode(address)
+    if (typeof decoded === 'string') {
+        throw new Error(decoded)
+    }
+    const scriptHash = sha256.hash(decoded.bytecode).reverse()
+    return binToHex(scriptHash)
+}
+
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - Disables the class field error because the runtime actually uses a method
 export class CustomElectrumNetworkProvider extends ElectrumNetworkProvider {
+    override async getUtxos(address: string) {
+        const scripthash = addressToElectrumScriptHash(address)
+        const result = (await this.performRequest(
+            'blockchain.scripthash.listunspent',
+            scripthash,
+            'include_tokens'
+        )) as ElectrumUnspentEntry[]
+
+        return result.map((utxo) => ({
+            txid: utxo.tx_hash,
+            vout: utxo.tx_pos,
+            satoshis: BigInt(utxo.value),
+            height: utxo.height,
+            token: utxo.token_data
+                ? {
+                      ...utxo.token_data,
+                      amount: BigInt(utxo.token_data.amount),
+                  }
+                : undefined,
+        }))
+    }
+
     override getServerForNetwork(network: Network): string {
         switch (network) {
           case Network.CHIPNET:

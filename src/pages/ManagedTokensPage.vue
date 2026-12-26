@@ -280,8 +280,9 @@
               </template>
             </q-input>
           </div>
-          <q-table :rows="filteredAuthheads" :columns="columns" :row-key="(row: any) => `${row.txid}:${row.vout}`" flat
-            class="border-radius-12 token-reserves-table" @row-click.stop="onAuthheadsRowClick">
+          <q-table :rows="filteredAuthheads" :columns="columns" :row-key="(row: any) => `${row.txid}:${row.vout}`"
+            v-model:pagination="pagination" flat class="border-radius-12 token-reserves-table"
+            @row-click.stop="onAuthheadsRowClick">
             <template v-slot:body-cell-token="props">
               <q-td :props="props">
                 <div class="flex items-center no-wrap q-gutter-x-md">
@@ -649,12 +650,25 @@ const columns: QTableColumn[] = [
   },
 ];
 
+const pagination = ref({
+  rowsPerPage: 15,
+});
+
 function matchesSearch(row: any, query: string): boolean {
   if (!query) return true;
   const q = query.toLowerCase();
   const symbol = row.identitySnapshot?.token?.symbol?.toLowerCase() || '';
   const category = row.token?.category?.toLowerCase() || '';
   return symbol.includes(q) || category.includes(q);
+}
+
+/**
+ * Chronological descending rank: unconfirmed UTXOs (height <= 0) sort first as newest,
+ * followed by confirmed UTXOs in descending blockheight order, then rows without a height.
+ */
+function blockHeightSortKey(height: number | undefined): number {
+  if (height === undefined) return -1;
+  return height <= 0 ? Number.MAX_SAFE_INTEGER : height;
 }
 
 const filteredAuthheads = computed(() => {
@@ -665,7 +679,9 @@ const filteredAuthheads = computed(() => {
   if (createdSearchQuery.value) {
     rows = rows.filter((r) => matchesSearch(r, createdSearchQuery.value));
   }
-  return rows;
+  return [...rows].sort(
+    (a, b) => blockHeightSortKey(b.height) - blockHeightSortKey(a.height)
+  );
 });
 
 const rowId = (row: any) => `${row.txid}:${row.vout}`;
