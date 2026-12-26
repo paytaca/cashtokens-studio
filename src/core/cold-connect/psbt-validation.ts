@@ -249,8 +249,13 @@ const inspectPsbt = (psbt: RawPsbt, descriptor: ColdConnectDescriptor) => {
       }
     }
 
-    const requiredSignatures =
-      info.scriptType === 'p2sh' && multisig ? multisig.m : info.scriptType === 'p2pkh' ? 1 : descriptor.threshold
+    const requiredSignatures = owned
+      ? info.scriptType === 'p2sh' && multisig
+        ? multisig.m
+        : info.scriptType === 'p2pkh'
+          ? 1
+          : descriptor.threshold
+      : 0
 
     return {
       map,
@@ -607,6 +612,10 @@ export const validateSignedPsbt = (params: {
   }
   const { tx, resolvedInputs, summary } = inspected
 
+  if (resolvedInputs.length > 0 && !resolvedInputs.some((input) => input.owned)) {
+    throw new ColdConnectError('fingerprint_mismatch', 'This transaction has no inputs owned by this descriptor')
+  }
+
   const versionEntry = mapFind(parsed.global, PSBT_GLOBAL.version)
   if (versionEntry) {
     const version = getPsbtVersion(parsed)
@@ -624,6 +633,16 @@ export const validateSignedPsbt = (params: {
       inputIndex: index,
       sourceOutputs,
       transaction: tx
+    }
+
+    if (!input.owned) {
+      const txInput = tx.inputs[index]
+      inputStatuses.push({ index, valid: true, collected: 0, required: 0 })
+      unlockingBytecodes.push(
+        input.finalScriptSig ??
+          (txInput?.unlockingBytecode.length ? txInput.unlockingBytecode : new Uint8Array())
+      )
+      return
     }
 
     const info = scriptInfo(input.sourceOutput.lockingBytecode, params.descriptor)
@@ -649,13 +668,6 @@ export const validateSignedPsbt = (params: {
           `Input #${index + 1} requests unsupported sighash type ${declared}`
         )
       }
-    }
-
-    if (!input.owned) {
-      throw new ColdConnectError(
-        'fingerprint_mismatch',
-        `Input #${index + 1} is not owned by this descriptor`
-      )
     }
 
     if (info.scriptType === 'p2sh') {
@@ -829,7 +841,7 @@ export const validateSignedPsbt = (params: {
     ...tx,
     inputs: tx.inputs.map((input, index) => ({
       ...input,
-      unlockingBytecode: unlockingBytecodes[index] ?? new Uint8Array()
+      unlockingBytecode: unlockingBytecodes[index] ?? input.unlockingBytecode
     }))
   }
   const rawBytes = encodeTransaction(signedTx)

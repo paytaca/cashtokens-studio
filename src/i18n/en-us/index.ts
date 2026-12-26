@@ -1051,6 +1051,8 @@ export default {
       qrError: 'Could not render this PSBT as a QR code.',
       frameStatus: 'Frame {current} of {total}',
       scanHint: 'Keep this dialog open while your signing device scans the animated QR.',
+      copyBase64: 'Copy base64 PSBT',
+      base64Copied: 'PSBT copied to clipboard',
       density: {
         label: 'QR density',
         low: 'Low',
@@ -1153,7 +1155,7 @@ export default {
     already_finalized: 'This PSBT is already finalized or has no signatures to validate.',
     invalid_final_script: 'The final scriptSig does not match the expected descriptor script.',
     unsupported_sighash: 'The PSBT uses an unsupported signature hash type.',
-    unsupported_input: 'This transaction has an input that is not owned by this Cold Connect descriptor. Contract inputs cannot be signed by an air-gapped Cold Connect wallet.',
+    unsupported_input: 'This transaction contains an input that Cold Connect cannot process.',
     invalid_payload: 'The pasted or scanned payload is not a valid PSBT.',
     incomplete_ur: 'The QR code contains only part of the PSBT. Keep scanning the animated code.',
     fingerprint_mismatch: 'A key fingerprint or derivation path in the PSBT does not match this descriptor.',

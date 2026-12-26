@@ -6,7 +6,6 @@ import {
   encodeTokenPrefix,
   hashTransaction,
   hexToBin,
-  type Output,
   type TransactionCommon
 } from 'bitauth-libauth-v3'
 import { ColdConnectError } from './errors'
@@ -58,7 +57,7 @@ const addressPathFromInput = (
   inputIndex: number,
   sourceLockingBytecode: Uint8Array,
   inputPaths?: Array<[number, string, number]>
-): { branch: 0 | 1; index: number } => {
+): { branch: 0 | 1; index: number } | null => {
   const explicit = inputPaths?.find((entry) => entry[0] === inputIndex)
   if (explicit) {
     const pathName = explicit[1]
@@ -88,7 +87,7 @@ const addressPathFromInput = (
     }
   }
 
-  throw new ColdConnectError('unsupported_input', `Input #${inputIndex + 1} does not belong to this descriptor`)
+  return null
 }
 
 const addBip32Derivations = (
@@ -171,7 +170,6 @@ export const buildPsbtV145 = (params: BuildPsbtV145Params): { psbt: RawPsbt; psb
 
   const global = buildGlobalMap(descriptor, tx, transactionHex, params.origin, params.purpose)
   const inputs: PsbtMap[] = []
-  const sourceOutputs: Output[] = []
 
   tx.inputs.forEach((input, index) => {
     const txid = binToHex(input.outpointTransactionHash)
@@ -185,22 +183,23 @@ export const buildPsbtV145 = (params: BuildPsbtV145Params): { psbt: RawPsbt; psb
     if (typeof prevTx === 'string') throw new ColdConnectError('missing_prev_tx', prevTx)
     const sourceOutput = prevTx.outputs[input.outpointIndex]
     if (!sourceOutput) throw new ColdConnectError('missing_prev_tx', `Missing previous output ${txid}:${input.outpointIndex}`)
-    sourceOutputs.push(sourceOutput)
 
     const path = addressPathFromInput(descriptor, index, sourceOutput.lockingBytecode, inputPaths)
-    const derived = deriveDescriptorAddress(descriptor, path.branch, path.index)
     const inputMap: PsbtMap = { entries: [] }
 
     mapSet(inputMap, makeKey(PSBT_IN.nonWitnessUtxo), prevRaw)
     mapSet(inputMap, makeKey(PSBT_IN.previousTxid), input.outpointTransactionHash)
     mapSet(inputMap, makeKey(PSBT_IN.outputIndex), writeUint32LE(input.outpointIndex))
     mapSet(inputMap, makeKey(PSBT_IN.sequence), writeUint32LE(input.sequenceNumber))
-    const sighash = descriptor.scriptType === 'sh-multisig' ? 0x41 : 0x61
-    mapSet(inputMap, makeKey(PSBT_IN.sighashType), writeUint32LE(sighash))
-    if (derived.redeemScript) {
-      mapSet(inputMap, makeKey(PSBT_IN.redeemScript), derived.redeemScript)
+    if (path) {
+      const derived = deriveDescriptorAddress(descriptor, path.branch, path.index)
+      const sighash = descriptor.scriptType === 'sh-multisig' ? 0x41 : 0x61
+      mapSet(inputMap, makeKey(PSBT_IN.sighashType), writeUint32LE(sighash))
+      if (derived.redeemScript) {
+        mapSet(inputMap, makeKey(PSBT_IN.redeemScript), derived.redeemScript)
+      }
+      addBip32Derivations(inputMap, PSBT_IN.bip32Derivation, descriptor, path.branch, path.index)
     }
-    addBip32Derivations(inputMap, PSBT_IN.bip32Derivation, descriptor, path.branch, path.index)
     inputs.push(inputMap)
   })
 

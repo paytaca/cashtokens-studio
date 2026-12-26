@@ -35,6 +35,8 @@
             <div class="text-caption text-grey-5 q-mt-xs text-center">
               {{ t('coldConnect.signing.scanHint') }}
             </div>
+            <q-btn class="q-mt-md" outline no-caps color="grey-4" icon="content_copy"
+              :label="t('coldConnect.signing.copyBase64')" :disable="!psbtBase64" @click="copyBase64" />
           </div>
 
           <div class="row q-col-gutter-sm q-mt-md">
@@ -354,21 +356,26 @@ const submitPasted = () => {
   emit('paste-payload', pasteText.value)
 }
 
-const copyPartial = async (asHex: boolean) => {
-  if (!props.partialPsbtBase64) return
+const copyPayload = async (payload: string, successMessage: string) => {
   try {
-    const payload = asHex
-      ? binToHex(base64ToBin(props.partialPsbtBase64))
-      : props.partialPsbtBase64
-    const copied = await copyToClipboard(payload)
-    if (copied) {
-      $q.notify({ type: 'positive', message: t('coldConnect.signing.partialCopied') })
-    } else {
-      $q.notify({ type: 'negative', message: t('coldConnect.signing.copyFailed') })
-    }
+    await copyToClipboard(payload)
+    $q.notify({ type: 'positive', message: successMessage })
   } catch {
     $q.notify({ type: 'negative', message: t('coldConnect.signing.copyFailed') })
   }
+}
+
+const copyBase64 = () => {
+  if (!props.psbtBase64) return
+  return copyPayload(props.psbtBase64, t('coldConnect.signing.base64Copied'))
+}
+
+const copyPartial = async (asHex: boolean) => {
+  if (!props.partialPsbtBase64) return
+  const payload = asHex
+    ? binToHex(base64ToBin(props.partialPsbtBase64))
+    : props.partialPsbtBase64
+  return copyPayload(payload, t('coldConnect.signing.partialCopied'))
 }
 
 const exportPartial = () => {

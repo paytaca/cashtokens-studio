@@ -5,6 +5,7 @@ import {
   base64ToBin,
   binToHex,
   decodeHdPublicKey,
+  decodeTransaction,
   deriveHdPath,
   deriveHdPathRelative,
   deriveHdPrivateNodeFromSeed,
@@ -424,6 +425,101 @@ describe('Cold Connect PSBT v145', () => {
     expect(validation.txid).toBe(hashTransaction(hexToBin(validation.rawTransactionHex!)))
     expect(validation.summary.feeSatoshis).toBe(1000n)
     expect(validation.summary.outputs[0]?.isChange).toBe(true)
+  })
+
+  it('allows inputs not owned by the descriptor and preserves their unlocking bytecode', () => {
+    const signer = makeSigner(12)
+    const descriptor = parseDescriptor(pkhDescriptorBody(signer))
+    const owned = deriveDescriptorAddress(descriptor, 0, 2)
+    const destination = deriveDescriptorAddress(descriptor, 1, 0)
+    const contractLockingBytecode = Uint8Array.from([
+      0xa9,
+      0x14,
+      ...new Uint8Array(20).fill(9),
+      0x87
+    ])
+    const contractUnlockingBytecode = Uint8Array.from([0x00, 0x01, 0x51])
+    const ownedPrev = makePrevTx(owned.lockingBytecode, 100000n)
+    const contractPrev = makePrevTx(contractLockingBytecode, 50000n)
+    const tx: TransactionCommon = {
+      version: 2,
+      locktime: 0,
+      inputs: [
+        {
+          outpointTransactionHash: hexToBin(contractPrev.txid),
+          outpointIndex: 0,
+          sequenceNumber: 0xffffffff,
+          unlockingBytecode: contractUnlockingBytecode
+        },
+        {
+          outpointTransactionHash: hexToBin(ownedPrev.txid),
+          outpointIndex: 0,
+          sequenceNumber: 0xffffffff,
+          unlockingBytecode: new Uint8Array()
+        }
+      ],
+      outputs: [{ valueSatoshis: 149000n, lockingBytecode: destination.lockingBytecode }]
+    }
+    const txHex = binToHex(encodeTransaction(tx))
+    const built = buildPsbtV145({
+      descriptor,
+      transactionHex: txHex,
+      previousTransactions: {
+        [ownedPrev.txid]: ownedPrev.hex,
+        [contractPrev.txid]: contractPrev.hex
+      },
+      inputPaths: [[1, 'receive', 2]]
+    })
+    const parsed = parsePsbtBase64(built.psbtBase64)
+    expect(parsed.inputs).toHaveLength(2)
+    expect(mapFindAll(parsed.inputs[0]!, PSBT_IN.bip32Derivation)).toHaveLength(0)
+    expect(mapFind(parsed.inputs[0]!, PSBT_IN.redeemScript)).toBeUndefined()
+    expect(mapFind(parsed.inputs[0]!, PSBT_IN.sighashType)).toBeUndefined()
+    const ownedDerivations = mapFindAll(parsed.inputs[1]!, PSBT_IN.bip32Derivation).map(parseDerivationEntry)
+    expect(ownedDerivations).toHaveLength(1)
+    expect(ownedDerivations[0]!.path).toBe("m/44'/145'/0'/0/2")
+
+    const sourceOutputs = [
+      { valueSatoshis: 50000n, lockingBytecode: contractLockingBytecode },
+      { valueSatoshis: 100000n, lockingBytecode: owned.lockingBytecode }
+    ]
+    const unsignedValidation = validateSignedPsbt({
+      psbtBase64: built.psbtBase64,
+      descriptor
+    })
+    expect(unsignedValidation.complete).toBe(false)
+    expect(unsignedValidation.inputStatuses[0]).toMatchObject({ valid: true, collected: 0, required: 0 })
+    expect(unsignedValidation.inputStatuses[1]).toMatchObject({ valid: false, collected: 0, required: 1 })
+
+    const signed = signInput({
+      signer,
+      relativePath: '0/2',
+      tx,
+      inputIndex: 1,
+      sourceOutputs,
+      coveredBytecode: owned.lockingBytecode,
+      sighashType: 0x61,
+      algorithm: 'ecdsa'
+    })
+    parsed.inputs[1]!.entries.push({
+      key: Uint8Array.from([PSBT_IN.partialSig, ...signed.publicKey]),
+      value: signed.signature
+    })
+    const validation = validateSignedPsbt({
+      psbtBase64: serializePsbtBase64(parsed),
+      descriptor
+    })
+    expect(validation.complete).toBe(true)
+    expect(validation.inputStatuses[0]).toMatchObject({ valid: true, collected: 0, required: 0 })
+    expect(validation.inputStatuses[1]).toMatchObject({ valid: true, collected: 1, required: 1 })
+    expect(validation.summary.totalInputSatoshis).toBe(150000n)
+    expect(validation.summary.feeSatoshis).toBe(1000n)
+
+    const finalTx = decodeTransaction(hexToBin(validation.rawTransactionHex!))
+    if (typeof finalTx === 'string') throw new Error(finalTx)
+    expect(binToHex(finalTx.inputs[0]!.unlockingBytecode)).toBe(binToHex(contractUnlockingBytecode))
+    expect(finalTx.inputs[1]!.unlockingBytecode.length).toBeGreaterThan(0)
+    expect(validation.txid).toBe(hashTransaction(hexToBin(validation.rawTransactionHex!)))
   })
 
   it('tracks partial signatures for 2-of-2 multisig and finalizes when complete', () => {
